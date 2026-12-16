@@ -3,287 +3,393 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Translate">
+<meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
-<title>Local translate test</title>
+<link rel="apple-touch-icon" href="icon.png">
+<title>Translate</title>
+<meta name="claude:search" content="A dark, phone-first live translator that listens continuously, detects German, Croatian or Korean speech and speaks English translations into earbuds, with large captions. Runs speech recognition and translation on the device.">
 <style>
-  :root { --bg:#000; --card:#111418; --line:#2a2f36; --fg:#f2f4f7; --dim:#9aa3af; --accent:#4cc2ff; --ok:#5be38a; --bad:#ff6b6b; }
-  * { box-sizing: border-box; }
-  body { margin:0; padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom); background:var(--bg); color:var(--fg);
-         font:16px/1.4 -apple-system, system-ui, sans-serif; }
-  h1 { font-size:20px; margin:16px 0 4px; }
-  p.sub { color:var(--dim); margin:0 0 14px; font-size:14px; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:0 0 14px; }
-  h2 { font-size:15px; margin:0 0 10px; color:var(--accent); letter-spacing:.02em; }
-  label { display:block; font-size:13px; color:var(--dim); margin:10px 0 4px; }
-  select, input[type=text], textarea { width:100%; background:#000; color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:10px; font:inherit; }
-  textarea { min-height:90px; }
-  button { width:100%; margin-top:12px; padding:14px; font:600 16px -apple-system, system-ui, sans-serif; border-radius:12px; border:0; background:var(--accent); color:#00121c; }
-  button.alt { background:#222831; color:var(--fg); border:1px solid var(--line); }
-  button.rec { background:var(--bad); color:#fff; }
-  button:disabled { opacity:.45; }
-  .row { display:flex; gap:10px; } .row > * { flex:1; }
-  .kv { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:14px; }
-  .kv span:nth-child(odd) { color:var(--dim); }
-  .ok { color:var(--ok); } .bad { color:var(--bad); }
-  .out { white-space:pre-wrap; background:#000; border:1px solid var(--line); border-radius:10px; padding:10px; margin-top:10px; min-height:44px; font-size:18px; }
-  .stat { font-size:13px; color:var(--dim); margin-top:6px; }
-  progress { width:100%; height:10px; margin-top:10px; }
-  #log { font:12px/1.35 ui-monospace, Menlo, monospace; min-height:140px; }
+  :root { --bg:#000; --card:#0e1114; --line:#23282f; --fg:#f5f7fa; --dim:#8b95a3; --accent:#4cc2ff; --ok:#5be38a; --warn:#ffcc4d; --bad:#ff6b6b; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.4 -apple-system, system-ui, sans-serif;
+         display:flex; flex-direction:column;
+         padding:calc(env(safe-area-inset-top) + 8px) 16px calc(env(safe-area-inset-bottom) + 12px); }
+  header { display:flex; align-items:center; gap:10px; min-height:36px; }
+  #dot { width:12px; height:12px; border-radius:50%; background:#444; flex:none; transition:background .2s; }
+  #dot.ready { background:var(--ok); } #dot.listen { background:var(--ok); box-shadow:0 0 0 0 rgba(91,227,138,.6); animation:pulse 1.6s infinite; }
+  #dot.speech { background:var(--warn); } #dot.busy { background:var(--accent); } #dot.err { background:var(--bad); }
+  @keyframes pulse { 70% { box-shadow:0 0 0 10px rgba(91,227,138,0); } 100% { box-shadow:0 0 0 0 rgba(91,227,138,0); } }
+  #status { color:var(--dim); font-size:14px; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #gear { background:none; border:1px solid var(--line); color:var(--fg); border-radius:10px; padding:6px 10px; font-size:15px; }
+  #bar { height:3px; background:var(--accent); width:0; transition:width .2s; margin-top:6px; border-radius:2px; }
+
+  main { flex:1; display:flex; flex-direction:column; justify-content:flex-end; overflow:hidden; padding:12px 0; }
+  #history { overflow-y:auto; display:flex; flex-direction:column; gap:14px; padding-bottom:8px; }
+  .item { opacity:.45; }
+  .item .en { font-size:19px; line-height:1.3; }
+  .item .orig { font-size:14px; color:var(--dim); margin-top:3px; }
+  .item .meta { font-size:11px; color:#5d6672; margin-top:2px; }
+  #current { min-height:38vh; display:flex; flex-direction:column; justify-content:flex-end; border-top:1px solid var(--line); padding-top:14px; }
+  #current .en { font-size:34px; line-height:1.18; font-weight:600; letter-spacing:-.01em; }
+  #current .orig { font-size:17px; color:var(--dim); margin-top:10px; }
+  #current .meta { font-size:12px; color:#5d6672; margin-top:8px; }
+  #current .placeholder { color:#3d444d; font-size:22px; }
+  .lang { display:inline-block; font-size:11px; font-weight:700; padding:1px 6px; border-radius:6px; background:#1b2129; color:var(--dim); margin-right:6px; vertical-align:2px; }
+  .skip .en { color:var(--dim); font-weight:400; }
+
+  #meter { height:6px; background:#111; border-radius:3px; overflow:hidden; margin-bottom:10px; }
+  #level { height:100%; width:0; background:var(--ok); transition:width .08s; }
+  #go { width:100%; padding:18px; border:0; border-radius:16px; font:700 19px -apple-system, system-ui, sans-serif; background:var(--accent); color:#00121c; }
+  #go.on { background:#1d232b; color:var(--fg); border:1px solid var(--line); }
+  #go:disabled { opacity:.4; }
+
+  dialog { background:#0b0e11; color:var(--fg); border:1px solid var(--line); border-radius:16px; width:min(94vw, 520px); max-height:86vh; padding:16px; }
+  dialog::backdrop { background:rgba(0,0,0,.7); }
+  dialog h3 { margin:4px 0 12px; font-size:17px; }
+  dialog label { display:block; font-size:13px; color:var(--dim); margin:12px 0 4px; }
+  dialog select { width:100%; background:#000; color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:10px; font:inherit; }
+  .checks { display:flex; flex-wrap:wrap; gap:8px; }
+  .checks label { margin:0; display:flex; align-items:center; gap:6px; background:#000; border:1px solid var(--line); border-radius:10px; padding:8px 10px; color:var(--fg); font-size:15px; }
+  #log { width:100%; height:180px; background:#000; color:#9aa3af; border:1px solid var(--line); border-radius:10px; font:11px/1.35 ui-monospace, Menlo, monospace; padding:8px; margin-top:6px; }
+  .btns { display:flex; gap:8px; margin-top:12px; }
+  .btns button { flex:1; padding:12px; border-radius:12px; border:1px solid var(--line); background:#1d232b; color:var(--fg); font:600 15px -apple-system, system-ui, sans-serif; }
+  .btns button.primary { background:var(--accent); color:#00121c; border:0; }
+  .note { font-size:12px; color:var(--dim); margin-top:8px; }
+  a { color:var(--accent); }
 </style>
 </head>
 <body>
-<h1>Local translate test</h1>
-<p class="sub">Times speech recognition and translation running entirely on this phone. Nothing is uploaded; model files download once from Hugging Face and are cached.</p>
+<header>
+  <div id="dot"></div>
+  <div id="status">Starting…</div>
+  <button id="gear" aria-label="Settings">⚙︎</button>
+</header>
+<div id="bar"></div>
 
-<section>
-  <h2>1 · This phone</h2>
-  <div class="kv" id="env"></div>
-</section>
+<main>
+  <div id="history"></div>
+  <div id="current"><div class="placeholder">Tap Start, then let people talk. Translations play in your AirPods.</div></div>
+</main>
 
-<section>
-  <h2>2 · Load speech model</h2>
-  <label for="wsize">Whisper size</label>
-  <select id="wsize">
-    <option value="onnx-community/whisper-tiny">tiny (smallest, fastest, least accurate)</option>
-    <option value="onnx-community/whisper-base" selected>base (start here)</option>
-    <option value="onnx-community/whisper-small">small (best, may be too heavy)</option>
-  </select>
-  <label for="wdev">Runs on</label>
-  <select id="wdev">
-    <option value="wasm" selected>CPU (WASM, safest)</option>
-    <option value="webgpu">GPU (WebGPU, if available)</option>
-  </select>
-  <button id="loadW">Load speech model</button>
-  <progress id="wprog" value="0" max="100" hidden></progress>
-  <div class="stat" id="wstat"></div>
-</section>
+<div id="meter"><div id="level"></div></div>
+<button id="go" disabled>Loading…</button>
 
-<section>
-  <h2>3 · Get some audio</h2>
-  <button id="rec">Record (tap to start / stop)</button>
-  <label for="file">…or pick an audio file</label>
-  <input id="file" type="file" accept="audio/*">
-  <div class="stat" id="astat">No audio yet.</div>
-  <audio id="player" controls style="width:100%;margin-top:10px" hidden></audio>
-</section>
-
-<section>
-  <h2>4 · Recognise</h2>
-  <div class="row">
-    <div><label for="lang">Language</label>
-      <select id="lang"><option value="">auto-detect</option><option value="german">German</option><option value="croatian">Croatian</option><option value="korean">Korean</option><option value="english">English</option></select></div>
-    <div><label for="task">Task</label>
-      <select id="task"><option value="transcribe">Transcribe (original)</option><option value="translate">Translate to English</option></select></div>
+<dialog id="settings">
+  <h3>Settings</h3>
+  <label>Languages to listen for</label>
+  <div class="checks" id="langs">
+    <label><input type="checkbox" value="de" checked> German</label>
+    <label><input type="checkbox" value="hr" checked> Croatian</label>
+    <label><input type="checkbox" value="ko" checked> Korean</label>
   </div>
-  <button id="run" disabled>Run on audio</button>
-  <div class="out" id="asrOut"></div>
-  <div class="stat" id="asrStat"></div>
-</section>
-
-<section>
-  <h2>5 · Text translation (German to English model)</h2>
-  <label for="mtModel">Model</label>
-  <input type="text" id="mtModel" value="Xenova/opus-mt-de-en" autocapitalize="off" autocorrect="off">
-  <button id="loadMT" class="alt">Load translation model</button>
-  <label for="mtIn">Text to translate</label>
-  <textarea id="mtIn" placeholder="Paste or type German text, or run step 4 first and copy the result"></textarea>
-  <div class="row"><button id="useAsr" class="alt">Use step 4 text</button><button id="runMT" disabled>Translate</button></div>
-  <div class="out" id="mtOut"></div>
-  <div class="stat" id="mtStat"></div>
-</section>
-
-<section>
-  <h2>6 · Speak English into your ears</h2>
-  <button id="speak" class="alt">Speak the last English result</button>
-  <div class="stat" id="ttsStat"></div>
-</section>
-
-<section>
-  <h2>Results log</h2>
+  <div class="note">English is always recognised and skipped (shown greyed, not spoken).</div>
+  <label for="force">Language</label>
+  <select id="force">
+    <option value="">Detect automatically</option>
+    <option value="de">Always German</option>
+    <option value="hr">Always Croatian</option>
+    <option value="ko">Always Korean</option>
+  </select>
+  <label for="model">Speech model</label>
+  <select id="model">
+    <option value="onnx-community/whisper-tiny">Tiny — fastest, weakest</option>
+    <option value="onnx-community/whisper-base">Base — balanced</option>
+    <option value="onnx-community/whisper-small">Small — most accurate, heavy</option>
+  </select>
+  <label for="device">Runs on</label>
+  <select id="device">
+    <option value="wasm">CPU</option>
+    <option value="webgpu">GPU (WebGPU)</option>
+  </select>
+  <label for="mic">Microphone</label>
+  <select id="mic"><option value="">Phone default</option></select>
+  <label for="speak">Spoken output</label>
+  <select id="speak">
+    <option value="on">Speak translations</option>
+    <option value="off">Captions only</option>
+  </select>
+  <label for="sens">Speech sensitivity</label>
+  <select id="sens">
+    <option value="2.2">High (quiet rooms, distant speaker)</option>
+    <option value="3" selected>Normal</option>
+    <option value="4.5">Low (noisy places)</option>
+  </select>
+  <label>Log</label>
   <textarea id="log" readonly></textarea>
-  <button id="copy" class="alt">Copy log</button>
-</section>
+  <div class="btns"><button id="copy">Copy log</button><button id="close" class="primary">Done</button></div>
+  <div class="note">Changing model or “Runs on” reloads the speech model. Everything runs on this phone; nothing is saved. <a href="test.html">Old test page</a></div>
+</dialog>
 
-<script type="module">
-import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-
+<script>
 const $ = id => document.getElementById(id);
-const logLines = [];
-const log = s => { logLines.push(s); $('log').value = logLines.join('\n'); $('log').scrollTop = 1e9; };
-const fmt = ms => (ms/1000).toFixed(2) + ' s';
+const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
+const SR = 16000;
 
-// ---------- 1. environment ----------
-const hasGPU = !!navigator.gpu;
-const envRows = [
-  ['WebGPU', hasGPU ? '<b class="ok">available</b>' : '<b class="bad">not available</b>'],
-  ['Cross-origin isolated', self.crossOriginIsolated ? 'yes (multi-thread WASM)' : 'no (single-thread WASM)'],
-  ['CPU threads', navigator.hardwareConcurrency || '?'],
-  ['Voices for speech', '…'],
-  ['Browser', navigator.userAgent.replace(/\(.*?\)/, '').trim().slice(0, 60)],
-];
-$('env').innerHTML = envRows.map(r => `<span>${r[0]}</span><span>${r[1]}</span>`).join('');
-log(`[env] WebGPU=${hasGPU} isolated=${self.crossOriginIsolated} threads=${navigator.hardwareConcurrency}`);
-if (!hasGPU) $('wdev').value = 'wasm';
-env.allowLocalModels = false;
-env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
-
-// ---------- 2. load speech model ----------
-let asr = null, asrName = '';
-function makeProgress(bar, stat) {
-  const files = {};
-  return p => {
-    if (p.status === 'progress' && p.total) {
-      files[p.file] = { l: p.loaded, t: p.total };
-      let l = 0, t = 0; for (const f of Object.values(files)) { l += f.l; t += f.t; }
-      bar.hidden = false; bar.value = (100 * l / t);
-      stat.textContent = `Downloading… ${(l/1e6).toFixed(0)} / ${(t/1e6).toFixed(0)} MB`;
-    }
-  };
-}
-$('loadW').onclick = async () => {
-  const id = $('wsize').value, device = $('wdev').value;
-  const dtype = device === 'webgpu'
-    ? { encoder_model: 'fp16', decoder_model_merged: 'q4' }
-    : 'q8';
-  $('loadW').disabled = true; $('wstat').textContent = 'Loading…';
-  const t0 = performance.now();
-  try {
-    asr = await pipeline('automatic-speech-recognition', id, { device, dtype, progress_callback: makeProgress($('wprog'), $('wstat')) });
-    asrName = `${id.split('/')[1]} ${device}`;
-    const dt = performance.now() - t0;
-    $('wstat').innerHTML = `<span class="ok">Loaded ${asrName} in ${fmt(dt)}</span>`;
-    log(`[load] ${asrName} ready in ${fmt(dt)}`);
-    $('wprog').hidden = true; $('run').disabled = !audio;
-  } catch (e) {
-    $('wstat').innerHTML = `<span class="bad">Failed: ${e.message || e}</span>`;
-    log(`[load] FAILED ${id} ${device}: ${e.message || e}`);
-  }
-  $('loadW').disabled = false;
+// ---------- settings (only remembered on this phone) ----------
+const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
+                set(k, v) { try { localStorage.setItem('tt.' + k, v); } catch {} } };
+const cfg = {
+  model: store.get('model', 'onnx-community/whisper-base'),
+  device: store.get('device', 'wasm'),
+  speak: store.get('speak', 'on'),
+  sens: store.get('sens', '3'),
+  force: store.get('force', ''),
+  mic: store.get('mic', ''),
+  langs: store.get('langs', 'de,hr,ko').split(',').filter(Boolean),
 };
+$('model').value = cfg.model; $('device').value = cfg.device; $('speak').value = cfg.speak;
+$('sens').value = cfg.sens; $('force').value = cfg.force;
+for (const c of $('langs').querySelectorAll('input')) c.checked = cfg.langs.includes(c.value);
+if (!navigator.gpu) { $('device').querySelector('[value=webgpu]').disabled = true; if (cfg.device === 'webgpu') cfg.device = 'wasm'; $('device').value = 'wasm'; }
 
-// ---------- 3. audio ----------
-let audio = null, audioInfo = '';
-async function decodeTo16k(buf) {
+// ---------- log ----------
+const lines = [];
+function log(s) { lines.push(s); if (lines.length > 400) lines.shift(); $('log').value = lines.join('\n'); $('log').scrollTop = 1e9; }
+log(`[env] WebGPU=${!!navigator.gpu} threads=${navigator.hardwareConcurrency} model=${cfg.model.split('/')[1]} device=${cfg.device}`);
+
+function setStatus(text, state) { $('status').textContent = text; $('dot').className = state || ''; }
+
+// ---------- worker ----------
+const worker = new Worker('worker.js', { type: 'module' });
+let modelReady = false;
+function loadModel() {
+  modelReady = false; $('go').disabled = !listening; if (!listening) $('go').textContent = 'Loading…';
+  setStatus('Loading speech model…', 'busy');
+  worker.postMessage({ type: 'load', model: cfg.model, device: cfg.device });
+}
+
+const items = new Map(); // id -> {audio, el, ...}
+let pending = 0;
+
+worker.onmessage = e => {
+  const m = e.data;
+  if (m.type === 'progress') {
+    $('bar').style.width = (100 * m.loaded / m.total).toFixed(1) + '%';
+    if (!modelReady) setStatus(`Downloading ${m.label}… ${(m.loaded / 1e6).toFixed(0)} / ${(m.total / 1e6).toFixed(0)} MB`, 'busy');
+    if (m.loaded >= m.total) setTimeout(() => $('bar').style.width = '0', 400);
+  } else if (m.type === 'ready') {
+    modelReady = true; $('bar').style.width = '0';
+    log(`[load] ${m.model.split('/')[1]} ${m.device} ready in ${(m.ms / 1000).toFixed(2)} s`);
+    if (!listening) { $('go').disabled = false; $('go').textContent = 'Start listening'; setStatus('Ready', 'ready'); }
+    else setStatus('Listening', 'listen');
+  } else if (m.type === 'log') log(m.text);
+  else if (m.type === 'detected') {
+    const it = items.get(m.id); if (!it) return;
+    it.lang = m.lang; render(it);
+    if (Object.keys(m.probs).length) log(`[detect #${m.id}] ` + Object.entries(m.probs).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(' '));
+  } else if (m.type === 'partial') {
+    const it = items.get(m.id); if (!it) return; it.original = m.original; render(it);
+  } else if (m.type === 'result') onResult(m);
+  else if (m.type === 'original') {
+    const it = items.get(m.id); if (it) { it.original = m.original; render(it); }
+  } else if (m.type === 'error') {
+    log(`[error ${m.where}] ${m.message}`);
+    if (m.where === 'load') { setStatus('Model failed to load — open ⚙︎ and try Tiny or CPU', 'err'); $('go').textContent = 'Model failed'; }
+    else { pending = Math.max(0, pending - 1); const it = items.get(m.id); if (it) { it.english = '(could not process)'; render(it); } }
+  }
+};
+worker.onerror = e => { log(`[worker] ${e.message}`); setStatus('Worker error — see log', 'err'); };
+
+// Common Whisper output on noise or silence.
+const HALLUCINATIONS = /^(thank you\.?|thanks for watching!?|you|bye\.?|\.+|subtitles by.*|♪+)$/i;
+
+function onResult(m) {
+  pending = Math.max(0, pending - 1);
+  const it = items.get(m.id); if (!it) return;
+  Object.assign(it, { lang: m.lang, original: m.original || it.original, english: m.english, skip: !!m.skip, done: true });
+  const t = m.t, segEnd = it.endedAt;
+  it.latency = (performance.timeOrigin + t.end) - segEnd; // speaker stopped → text ready
+  const work = ((t.end - t.start) / 1000).toFixed(2);
+  log(`[#${m.id}] ${m.lang} audio=${(it.audio.length / SR).toFixed(1)}s work=${work}s wait=${(it.latency / 1000).toFixed(2)}s\n   orig: ${it.original}\n   en:   ${it.english}`);
+  const text = (m.skip ? it.original : it.english) || '';
+  if (!text || HALLUCINATIONS.test(text.trim())) { it.el.remove(); items.delete(m.id); log(`   (dropped as noise)`); return; }
+  render(it);
+  if (!m.skip) say(it);
+  if (m.needOriginal) queueOriginal(it); else drainOriginals();
+  setStatus(listening ? 'Listening' : 'Ready', listening ? 'listen' : 'ready');
+}
+
+const originalQueue = [];
+function queueOriginal(it) { originalQueue.push(it); drainOriginals(); }
+function drainOriginals() {
+  if (pending > 0 || !originalQueue.length) return;
+  const it = originalQueue.shift();
+  worker.postMessage({ type: 'original', id: it.id });
+}
+
+// ---------- captions ----------
+function render(it) {
+  const lang = it.lang ? `<span class="lang">${NAMES[it.lang] || it.lang}</span>` : '';
+  const en = it.skip ? it.original : it.english;
+  const meta = it.done ? `${(it.audio.length / SR).toFixed(1)} s · ready ${(it.latency / 1000).toFixed(1)} s after they stopped` : 'translating…';
+  it.el.className = it.skip ? 'skip' : '';
+  it.el.innerHTML = `<div class="en">${lang}${esc(en || (it.done ? '' : '…'))}</div>` +
+    (it.original && !it.skip ? `<div class="orig">${esc(it.original)}</div>` : '') + `<div class="meta">${meta}</div>`;
+  layout();
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function layout() {
+  // newest item lives in #current, older ones move up into history
+  const els = [...items.values()].map(i => i.el);
+  const cur = $('current'); cur.querySelector('.placeholder')?.remove();
+  els.forEach((el, i) => {
+    if (i === els.length - 1) { if (el.parentNode !== cur) cur.appendChild(el); }
+    else if (el.parentNode !== $('history')) { el.classList.add('item'); $('history').appendChild(el); }
+    else el.classList.add('item');
+  });
+  if (els.length) els[els.length - 1].classList.remove('item');
+  while ($('history').children.length > 30) { const first = $('history').firstElementChild; const id = +first.dataset.id; items.delete(id); first.remove(); }
+  $('history').scrollTop = 1e9;
+}
+
+// ---------- speech output with catch-up ----------
+let speakQueue = [], speaking = false, voice = null;
+function pickVoice() {
+  const v = speechSynthesis.getVoices().filter(x => x.lang.startsWith('en'));
+  voice = v.find(x => /premium|enhanced/i.test(x.name)) || v.find(x => x.lang === 'en-GB') || v[0] || null;
+}
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function say(it) {
+  if (cfg.speak !== 'on') return;
+  speakQueue.push(it);
+  if (speakQueue.length > 2) { const dropped = speakQueue.splice(0, speakQueue.length - 1); log(`[tts] behind — skipped ${dropped.length} (still on screen)`); }
+  if (!speaking) nextSay();
+}
+function nextSay() {
+  const it = speakQueue.shift(); if (!it) { speaking = false; return; }
+  speaking = true;
+  const u = new SpeechSynthesisUtterance(it.english);
+  if (voice) u.voice = voice; u.lang = voice ? voice.lang : 'en-GB';
+  u.rate = speakQueue.length || pending ? 1.25 : 1.05; // speed up when more is waiting
+  u.onend = u.onerror = () => nextSay();
+  speechSynthesis.speak(u);
+}
+
+// ---------- microphone + speech detection ----------
+let listening = false, ctx = null, stream = null, proc = null, src = null, wakeLock = null;
+let seq = 0;
+const PRE = 0.3, HANG = 0.7, MIN_SPEECH = 0.45, MAX_SEG = 12; // seconds
+let ring = [], inSpeech = false, segBuf = [], segLen = 0, speechLen = 0, silence = 0, floor = 0.004, ratio = 1;
+
+async function start() {
+  // Prime speech output inside the tap so iOS allows it later.
+  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch {}
+  const constraints = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(cfg.mic ? { deviceId: { exact: cfg.mic } } : {}) } };
+  try { stream = await navigator.mediaDevices.getUserMedia(constraints); }
+  catch (e) {
+    if (cfg.mic) { cfg.mic = ''; store.set('mic', ''); return start(); }
+    setStatus('Microphone blocked — allow it in Safari settings', 'err'); log(`[mic] ${e.message}`); return;
+  }
   const AC = window.AudioContext || window.webkitAudioContext;
-  const ctx = new AC();
-  const decoded = await ctx.decodeAudioData(buf.slice(0));
-  ctx.close();
-  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * 16000)), 16000);
-  const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
-  const r = await off.startRendering();
-  return r.getChannelData(0);
+  ctx = new AC(); await ctx.resume();
+  ratio = ctx.sampleRate / SR;
+  src = ctx.createMediaStreamSource(stream);
+  proc = ctx.createScriptProcessor(4096, 1, 1);
+  proc.onaudioprocess = e => onAudio(e.inputBuffer.getChannelData(0));
+  src.connect(proc); proc.connect(ctx.destination);
+  const label = stream.getAudioTracks()[0]?.label || 'microphone';
+  log(`[mic] ${label} @ ${ctx.sampleRate} Hz`);
+  listening = true; $('go').textContent = 'Stop'; $('go').classList.add('on');
+  setStatus(modelReady ? `Listening · ${label}` : 'Listening (model still loading)', modelReady ? 'listen' : 'busy');
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
+  refreshMics();
 }
-async function setAudio(blob, label) {
-  try {
-    audio = await decodeTo16k(await blob.arrayBuffer());
-    audioInfo = `${label}, ${(audio.length/16000).toFixed(1)} s`;
-    $('astat').textContent = 'Audio ready: ' + audioInfo;
-    $('player').src = URL.createObjectURL(blob); $('player').hidden = false;
-    $('run').disabled = !asr;
-    log(`[audio] ${audioInfo}`);
-  } catch (e) {
-    $('astat').innerHTML = `<span class="bad">Could not read audio: ${e.message || e}</span>`;
-    log(`[audio] FAILED ${e.message || e}`);
+function stop() {
+  listening = false;
+  try { proc && proc.disconnect(); src && src.disconnect(); } catch {}
+  stream && stream.getTracks().forEach(t => t.stop());
+  ctx && ctx.close(); ctx = null;
+  try { wakeLock && wakeLock.release(); } catch {} wakeLock = null;
+  if (inSpeech) endSegment();
+  $('go').textContent = 'Start listening'; $('go').classList.remove('on'); $('level').style.width = '0';
+  setStatus('Stopped', 'ready');
+}
+
+function downsample(input) {
+  const outLen = Math.floor(input.length / ratio), out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const s = Math.floor(i * ratio), e2 = Math.min(input.length, Math.floor((i + 1) * ratio));
+    let sum = 0; for (let j = s; j < e2; j++) sum += input[j]; out[i] = sum / Math.max(1, e2 - s);
+  }
+  return out;
+}
+
+function onAudio(raw) {
+  const x = downsample(raw);
+  let sq = 0; for (let i = 0; i < x.length; i++) sq += x[i] * x[i];
+  const rms = Math.sqrt(sq / x.length), dur = x.length / SR;
+  const thr = Math.max(0.006, floor * parseFloat(cfg.sens));
+  $('level').style.width = Math.min(100, rms / thr * 40) + '%';
+  $('level').style.background = rms > thr ? 'var(--warn)' : 'var(--ok)';
+  if (!inSpeech) {
+    floor = floor * 0.97 + Math.min(rms, floor * 3) * 0.03; // track background noise
+    ring.push(x); let rl = ring.reduce((a, b) => a + b.length, 0);
+    while (rl - ring[0].length > PRE * SR) { rl -= ring[0].length; ring.shift(); }
+    if (rms > thr && modelReady) {
+      inSpeech = true; segBuf = ring.slice(); segLen = rl; speechLen = dur; silence = 0; ring = [];
+      setStatus('Hearing speech…', 'speech');
+    }
+  } else {
+    segBuf.push(x); segLen += x.length;
+    if (rms > thr) { speechLen += dur; silence = 0; } else silence += dur;
+    if (silence >= HANG || segLen / SR >= MAX_SEG) endSegment();
   }
 }
-let mr = null, chunks = [], stream = null;
-$('rec').onclick = async () => {
-  if (mr && mr.state === 'recording') { mr.stop(); return; }
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
-  } catch (e) { $('astat').innerHTML = `<span class="bad">Microphone blocked: ${e.message}</span>`; return; }
-  const track = stream.getAudioTracks()[0];
-  const mic = track ? track.label : 'unknown mic';
-  mr = new MediaRecorder(stream); chunks = [];
-  mr.ondataavailable = e => e.data.size && chunks.push(e.data);
-  mr.onstop = async () => {
-    stream.getTracks().forEach(t => t.stop());
-    $('rec').textContent = 'Record (tap to start / stop)'; $('rec').classList.remove('rec');
-    await setAudio(new Blob(chunks, { type: mr.mimeType || 'audio/mp4' }), `mic "${mic}"`);
-  };
-  mr.start(); $('rec').textContent = `Recording from "${mic}" — tap to stop`; $('rec').classList.add('rec');
-};
-$('file').onchange = e => { const f = e.target.files[0]; if (f) setAudio(f, `file ${f.name}`); };
 
-// ---------- 4. recognise ----------
-let lastEnglish = '', lastRaw = '';
-$('run').onclick = async () => {
-  if (!asr || !audio) return;
-  $('run').disabled = true; $('asrOut').textContent = '…'; $('asrStat').textContent = 'Running…';
-  const lang = $('lang').value, task = $('task').value;
-  const opts = { chunk_length_s: 30, return_timestamps: false, task };
-  if (lang) opts.language = lang;
-  const t0 = performance.now();
-  try {
-    const out = await asr(audio, opts);
-    const dt = performance.now() - t0, secs = audio.length / 16000, rtf = dt / 1000 / secs;
-    const text = (Array.isArray(out) ? out[0] : out).text.trim();
-    $('asrOut').textContent = text; lastRaw = text;
-    if (task === 'translate' || lang === 'english') lastEnglish = text;
-    const verdict = rtf < 1 ? 'faster than real time' : 'SLOWER than real time';
-    $('asrStat').innerHTML = `${fmt(dt)} for ${secs.toFixed(1)} s of audio — ratio ${rtf.toFixed(2)} (${verdict})`;
-    log(`[asr] ${asrName} lang=${lang||'auto'} task=${task} audio=${secs.toFixed(1)}s time=${fmt(dt)} ratio=${rtf.toFixed(2)}\n      "${text}"`);
-  } catch (e) {
-    $('asrOut').textContent = ''; $('asrStat').innerHTML = `<span class="bad">Failed: ${e.message || e}</span>`;
-    log(`[asr] FAILED ${e.message || e}`);
-  }
-  $('run').disabled = false;
-};
-
-// ---------- 5. text translation ----------
-let mt = null, mtName = '';
-$('loadMT').onclick = async () => {
-  const id = $('mtModel').value.trim(); $('loadMT').disabled = true; $('mtStat').textContent = 'Loading…';
-  const bar = document.createElement('progress'); bar.max = 100; $('mtStat').after(bar);
-  const t0 = performance.now();
-  try {
-    mt = await pipeline('translation', id, { device: 'wasm', dtype: 'q8', progress_callback: makeProgress(bar, $('mtStat')) });
-    mtName = id; const dt = performance.now() - t0;
-    $('mtStat').innerHTML = `<span class="ok">Loaded ${id} in ${fmt(dt)}</span>`; $('runMT').disabled = false;
-    log(`[mt-load] ${id} ready in ${fmt(dt)}`);
-  } catch (e) {
-    $('mtStat').innerHTML = `<span class="bad">Failed: ${e.message || e}</span>`; log(`[mt-load] FAILED ${id}: ${e.message || e}`);
-  }
-  bar.remove(); $('loadMT').disabled = false;
-};
-$('useAsr').onclick = () => { $('mtIn').value = lastRaw; };
-$('runMT').onclick = async () => {
-  const text = $('mtIn').value.trim(); if (!mt || !text) return;
-  $('runMT').disabled = true; $('mtOut').textContent = '…';
-  const t0 = performance.now();
-  try {
-    const out = await mt(text, { max_new_tokens: 256 });
-    const dt = performance.now() - t0, res = out[0].translation_text;
-    $('mtOut').textContent = res; lastEnglish = res;
-    $('mtStat').textContent = `Translated in ${fmt(dt)}`;
-    log(`[mt] ${mtName} ${text.length} chars in ${fmt(dt)}\n     "${text}"\n  -> "${res}"`);
-  } catch (e) { $('mtOut').textContent = ''; $('mtStat').innerHTML = `<span class="bad">Failed: ${e.message || e}</span>`; log(`[mt] FAILED ${e.message || e}`); }
-  $('runMT').disabled = false;
-};
-
-// ---------- 6. speech output ----------
-function refreshVoices() {
-  const v = (speechSynthesis.getVoices() || []);
-  const en = v.filter(x => x.lang.startsWith('en'));
-  const cells = $('env').children; cells[7].textContent = `${v.length} total, ${en.length} English`;
+function endSegment() {
+  inSpeech = false;
+  const audio = new Float32Array(segLen); let o = 0; for (const b of segBuf) { audio.set(b, o); o += b.length; }
+  segBuf = []; segLen = 0;
+  if (speechLen < MIN_SPEECH) { setStatus('Listening', 'listen'); return; }
+  const id = ++seq;
+  const el = document.createElement('div'); el.dataset.id = id;
+  const it = { id, audio, el, endedAt: performance.timeOrigin + performance.now() - silence * 1000 };
+  items.set(id, it); render(it);
+  pending++;
+  setStatus(pending > 1 ? `Translating (${pending} waiting)…` : 'Translating…', 'busy');
+  const candidates = [...new Set([...cfg.langs, 'en'])];
+  worker.postMessage({ type: 'process', id, audio, candidates, forced: cfg.force || null });
 }
-if ('speechSynthesis' in window) { refreshVoices(); speechSynthesis.onvoiceschanged = refreshVoices; }
-$('speak').onclick = () => {
-  const text = lastEnglish || 'This is a test of the English voice in your AirPods.';
-  const u = new SpeechSynthesisUtterance(text);
-  const en = speechSynthesis.getVoices().filter(v => v.lang.startsWith('en'));
-  const pick = en.find(v => /enhanced|premium/i.test(v.name)) || en.find(v => v.lang === 'en-GB') || en[0];
-  if (pick) u.voice = pick; u.lang = 'en-GB'; u.rate = 1.1;
-  u.onstart = () => { $('ttsStat').textContent = `Speaking with ${pick ? pick.name : 'default voice'}`; };
-  u.onend = () => { log(`[tts] spoke with ${pick ? pick.name : 'default'}`); };
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
-};
 
+// ---------- settings dialog ----------
+async function refreshMics() {
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+    $('mic').innerHTML = '<option value="">Phone default</option>' + devs.map(d => `<option value="${d.deviceId}">${esc(d.label || 'Microphone')}</option>`).join('');
+    $('mic').value = cfg.mic;
+  } catch {}
+}
+$('gear').onclick = () => { refreshMics(); $('settings').showModal(); };
+$('close').onclick = () => $('settings').close();
+$('settings').addEventListener('close', () => {
+  const langs = [...$('langs').querySelectorAll('input:checked')].map(c => c.value);
+  const reloadModel = $('model').value !== cfg.model || $('device').value !== cfg.device;
+  const micChanged = $('mic').value !== cfg.mic;
+  Object.assign(cfg, { model: $('model').value, device: $('device').value, speak: $('speak').value, sens: $('sens').value, force: $('force').value, mic: $('mic').value, langs: langs.length ? langs : ['de'] });
+  for (const k of ['model', 'device', 'speak', 'sens', 'force', 'mic']) store.set(k, cfg[k]);
+  store.set('langs', cfg.langs.join(','));
+  if (cfg.speak !== 'on') { speechSynthesis.cancel(); speakQueue = []; }
+  if (reloadModel) loadModel();
+  if (micChanged && listening) { stop(); start(); }
+});
 $('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText($('log').value); $('copy').textContent = 'Copied'; }
-  catch { $('log').select(); $('log').removeAttribute('readonly'); document.execCommand('copy'); $('copy').textContent = 'Copied'; }
-  setTimeout(() => $('copy').textContent = 'Copy log', 1500);
+  try { await navigator.clipboard.writeText($('log').value); } catch { $('log').removeAttribute('readonly'); $('log').select(); document.execCommand('copy'); $('log').setAttribute('readonly', ''); }
+  $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy log', 1500);
 };
+$('go').onclick = () => listening ? stop() : start();
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && listening) {
+    try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
+    if (ctx && ctx.state !== 'running') { try { await ctx.resume(); } catch {} }
+    if (!stream || stream.getAudioTracks().every(t => t.readyState === 'ended')) { log('[mic] interrupted by iOS — restarting'); stop(); start(); }
+  }
+});
+
+loadModel();
 </script>
 </body>
 </html>
