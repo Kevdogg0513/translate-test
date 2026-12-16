@@ -90,11 +90,30 @@ async function decode(enc, language, task) {
 }
 
 // Translate sentence by sentence: these models drop sentences when given several at once.
-async function translateText(m, text) {
+// Glossary: names/terms are swapped for numbers the models copy unchanged, then swapped back.
+let glossary = []; // [{ out, forms: [lowercase strings] }]
+const CODES = ['7351', '4862', '5937', '6148', '8273', '9314', '3627', '2759'];
+function protect(text) {
+  const used = [];
+  for (const g of glossary) {
+    for (const f of g.forms) {
+      const re = new RegExp(`(^|[^\\p{L}])(${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?=$|[^\\p{L}])`, 'giu');
+      if (re.test(text) && used.length < CODES.length) {
+        const code = CODES[used.length]; used.push([code, g.out]);
+        text = text.replace(re, `$1${code}`);
+      }
+    }
+  }
+  return { text, used };
+}
+const restore = (text, used) => used.reduce((t, [code, out]) => t.split(code).join(out), text);
+
+async function translateText(m, raw) {
+  const { text, used } = protect(raw);
   const parts = text.match(/[^.!?。？！]+[.!?。？！]*\s*/g)?.map(x => x.trim()).filter(Boolean) || [text];
   const out = [];
   for (const p of parts) out.push((await m(p, { max_new_tokens: 200 }))[0].translation_text.trim().replace(/^[-–]\s*/, ''));
-  return out.join(' ');
+  return restore(out.join(' '), used);
 }
 
 const LANG_WORD = { de: 'german', hr: 'croatian', ko: 'korean', en: 'english' };
@@ -149,7 +168,8 @@ self.onmessage = e => {
   const m = e.data;
   busy = busy.then(async () => {
     try {
-      if (m.type === 'load') { await loadASR(m.model, m.device); loadMT('de'); }
+      if (m.type === 'glossary') glossary = m.items;
+      else if (m.type === 'load') { await loadASR(m.model, m.device); loadMT('de'); }
       else if (m.type === 'process') await process(m.id, m.audio, m.candidates, m.forced);
       else if (m.type === 'original') await original(m.id);
       else if (m.type === 'mt') {

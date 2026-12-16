@@ -41,6 +41,9 @@
   .lang { display:inline-block; font-size:11px; font-weight:700; padding:1px 6px; border-radius:6px; background:#1b2129; color:var(--dim); margin-right:6px; vertical-align:2px; }
   .skip .en { color:var(--dim); font-weight:400; }
 
+  #langbar { display:flex; gap:8px; margin-bottom:10px; }
+  #langbar button { flex:1; padding:12px 0; border-radius:12px; border:1px solid var(--line); background:#0e1114; color:var(--dim); font:700 17px -apple-system, system-ui, sans-serif; }
+  #langbar button.on { background:#fff; color:#000; border-color:#fff; }
   #meter { height:6px; background:#111; border-radius:3px; overflow:hidden; margin-bottom:10px; }
   #level { height:100%; width:0; background:var(--ok); transition:width .08s; }
   #go { width:100%; padding:18px; border:0; border-radius:16px; font:700 19px -apple-system, system-ui, sans-serif; background:var(--accent); color:#00121c; }
@@ -75,6 +78,7 @@
   <div id="current"><div class="placeholder">Tap Start, then let people talk. Translations play in your AirPods.</div></div>
 </main>
 
+<div id="langbar"></div>
 <div id="meter"><div id="level"></div></div>
 <button id="go" disabled>Loading…</button>
 
@@ -124,6 +128,9 @@
     <option value="3" selected>Normal</option>
     <option value="4.5">Low (noisy places)</option>
   </select>
+  <label for="gloss">Glossary — one per line: <i>English output: forms you might hear</i></label>
+  <textarea id="gloss" style="width:100%;height:110px;background:#000;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px;font:14px/1.4 -apple-system,system-ui,sans-serif" placeholder="Rimac: Rimac, Rimca, Rimcu, Rimcem"></textarea>
+  <div class="note">Names and terms here are kept exactly as you write them in the English. Include the different word endings you might hear (Croatian and German change them).</div>
   <label>Log</label>
   <textarea id="log" readonly></textarea>
   <div class="btns"><button id="copy">Copy log</button><button id="close" class="primary">Done</button></div>
@@ -134,7 +141,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.8';
+const VERSION = '0.9';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -148,6 +155,7 @@ const cfg = {
   engine: store.get('engine', 'apple'),
   mic: store.get('mic2', 'phone'),
   langs: store.get('langs', 'de,hr,ko').split(',').filter(Boolean),
+  gloss: store.get('gloss', 'Rimac: Rimac, Rimca, Rimcu, Rimcem, Rimcom'),
 };
 $('model').value = cfg.model; $('device').value = cfg.device; $('speak').value = cfg.speak;
 $('sens').value = cfg.sens; $('force').value = cfg.force;
@@ -470,6 +478,19 @@ function stopApple() {
   setStatus('Stopped', 'ready');
 }
 
+// ---------- language buttons ----------
+function drawLangBar() {
+  const opts = cfg.engine === 'apple' ? ['de', 'hr', 'ko'] : ['', 'de', 'hr', 'ko'];
+  if (cfg.engine === 'apple' && !cfg.force) cfg.force = 'de';
+  $('langbar').innerHTML = opts.map(l => `<button data-l="${l}" class="${cfg.force === l ? 'on' : ''}">${l ? NAMES[l] : 'AUTO'}</button>`).join('');
+}
+$('langbar').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  cfg.force = b.dataset.l; store.set('force', cfg.force); $('force').value = cfg.force; drawLangBar();
+  log(`[lang] ${cfg.force || 'auto'}`);
+  if (listening && rec) { appleLang = cfg.force || 'de'; try { rec.abort(); } catch {} rec.lang = LOCALE[appleLang]; setStatus(`Listening (fast, ${NAMES[appleLang]})`, 'listen'); }
+};
+
 // ---------- settings dialog ----------
 async function refreshMics() {
   try {
@@ -485,11 +506,13 @@ $('settings').addEventListener('close', () => {
   const reloadModel = $('model').value !== cfg.model || $('device').value !== cfg.device;
   const engineChanged = $('engine').value !== cfg.engine || $('force').value !== cfg.force;
   const micChanged = $('mic').value !== cfg.mic;
+  if ($('gloss').value !== cfg.gloss) { cfg.gloss = $('gloss').value; store.set('gloss', cfg.gloss); sendGlossary(); }
   Object.assign(cfg, { engine: $('engine').value, model: $('model').value, device: $('device').value, speak: $('speak').value, sens: $('sens').value, force: $('force').value, mic: $('mic').value, langs: langs.length ? langs : ['de'] });
   for (const k of ['engine', 'model', 'device', 'speak', 'sens', 'force']) store.set(k, cfg[k]);
   store.set('mic2', cfg.mic);
   store.set('langs', cfg.langs.join(','));
   if (cfg.speak !== 'on') { speechSynthesis.cancel(); speakQueue = []; }
+  drawLangBar();
   if (reloadModel) loadModel();
   if ((micChanged || engineChanged) && listening) { stop(); setTimeout(start, 300); }
 });
@@ -507,6 +530,17 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 $('ver').textContent = VERSION;
+$('gloss').value = cfg.gloss;
+drawLangBar();
+function sendGlossary() {
+  const items = cfg.gloss.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const [out, rest] = l.includes(':') ? [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1)] : [l, l];
+    const forms = [...new Set([out, ...rest.split(',')].map(x => x.trim().toLowerCase()).filter(Boolean))].sort((a, b) => b.length - a.length);
+    return { out: out.trim(), forms };
+  }).filter(g => g.out);
+  worker.postMessage({ type: 'glossary', items });
+}
+sendGlossary();
 loadModel();
 </script>
 </body>
