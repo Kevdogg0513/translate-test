@@ -1,9 +1,11 @@
 // Runs all models off the main thread so the microphone never stalls.
 import { pipeline, env, Tensor } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
 
-env.allowLocalModels = false;
+// Our own converted models live in this repo under models/; others come from Hugging Face.
+env.allowLocalModels = true;
+env.localModelPath = new URL('models/', self.location.href).href;
 
-const MT_MODELS = { de: 'Xenova/opus-mt-de-en', ko: 'Xenova/opus-mt-ko-en' };
+const MT_MODELS = { de: 'Xenova/opus-mt-de-en', ko: 'Xenova/opus-mt-ko-en', hr: 'opus-mt-zls-en' };
 const NAMES = { de: 'German', hr: 'Croatian', ko: 'Korean', en: 'English' };
 
 let asr = null, asrDevice = 'wasm';
@@ -34,7 +36,9 @@ function loadMT(lang) {
   if (mt[lang] || !MT_MODELS[lang]) return mtLoading[lang] || Promise.resolve(mt[lang]);
   if (!mtLoading[lang]) {
     const t0 = performance.now();
-    mtLoading[lang] = pipeline('translation', MT_MODELS[lang], { device: 'wasm', dtype: 'q8', progress_callback: progress(`${NAMES[lang]} translator`) })
+    // Our converted Croatian model trips an onnxruntime graph optimisation; 'basic' avoids it.
+    const session_options = lang === 'hr' ? { graphOptimizationLevel: 'basic' } : undefined;
+    mtLoading[lang] = pipeline('translation', MT_MODELS[lang], { device: 'wasm', dtype: 'q8', session_options, progress_callback: progress(`${NAMES[lang]} translator`) })
       .then(p => { mt[lang] = p; post('log', { text: `[mt-load] ${NAMES[lang]} translator ready in ${((performance.now() - t0) / 1000).toFixed(2)} s` }); return p; })
       .catch(e => { post('log', { text: `[mt-load] FAILED ${lang}: ${e.message || e}` }); delete mtLoading[lang]; return null; });
   }
@@ -85,6 +89,14 @@ async function decode(enc, language, task) {
   return tokenizer.batch_decode(ids, { skip_special_tokens: true })[0].trim();
 }
 
+// Translate sentence by sentence: these models drop sentences when given several at once.
+async function translateText(m, text) {
+  const parts = text.match(/[^.!?。？！]+[.!?。？！]*\s*/g)?.map(x => x.trim()).filter(Boolean) || [text];
+  const out = [];
+  for (const p of parts) out.push((await m(p, { max_new_tokens: 200 }))[0].translation_text.trim().replace(/^[-–]\s*/, ''));
+  return out.join(' ');
+}
+
 const LANG_WORD = { de: 'german', hr: 'croatian', ko: 'korean', en: 'english' };
 
 const encCache = new Map(); // id -> encoded audio, kept briefly for background originals
@@ -113,7 +125,7 @@ async function process(id, audio, candidates, forced) {
     original = await decode(enc, word, 'transcribe'); t.asr = performance.now();
     post('partial', { id, lang, original });
     const m = await loadMT(lang);
-    english = m && original ? (await m(original, { max_new_tokens: 200 }))[0].translation_text.trim()
+    english = m && original ? await translateText(m, original)
                             : await decode(enc, word, 'translate');
   } else {
     // No browser translator for this language: Whisper translates straight to English.
@@ -143,7 +155,7 @@ self.onmessage = e => {
       else if (m.type === 'mt') {
         const t0 = performance.now();
         const tr = await loadMT(m.lang);
-        const english = tr ? (await tr(m.text, { max_new_tokens: 200 }))[0].translation_text.trim() : '';
+        const english = tr ? await translateText(tr, m.text) : '';
         post('mtResult', { id: m.id, english, ms: performance.now() - t0, missing: !tr });
       }
     } catch (err) {
