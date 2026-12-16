@@ -140,6 +140,12 @@ self.onmessage = e => {
       if (m.type === 'load') { await loadASR(m.model, m.device); loadMT('de'); }
       else if (m.type === 'process') await process(m.id, m.audio, m.candidates, m.forced);
       else if (m.type === 'original') await original(m.id);
+      else if (m.type === 'mt') {
+        const t0 = performance.now();
+        const tr = await loadMT(m.lang);
+        const english = tr ? (await tr(m.text, { max_new_tokens: 200 }))[0].translation_text.trim() : '';
+        post('mtResult', { id: m.id, english, ms: performance.now() - t0, missing: !tr });
+      }
     } catch (err) {
       post('error', { id: m.id, where: m.type, message: String(err && err.message || err) });
     }

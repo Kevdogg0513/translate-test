@@ -87,6 +87,12 @@
     <label><input type="checkbox" value="ko" checked> Korean</label>
   </div>
   <div class="note">English is always recognised and skipped (shown greyed, not spoken).</div>
+  <label for="engine">Speech recognition</label>
+  <select id="engine">
+    <option value="apple">Fast — Apple (audio goes to Apple, translation stays on phone)</option>
+    <option value="whisper">Private — Whisper on this phone (slower)</option>
+  </select>
+  <div class="note">Fast mode can't auto-detect: it listens for the language chosen below (German if set to automatic).</div>
   <label for="force">Language</label>
   <select id="force">
     <option value="">Detect automatically</option>
@@ -128,7 +134,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.3';
+const VERSION = '0.4';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -139,11 +145,15 @@ const cfg = {
   speak: store.get('speak', 'on'),
   sens: store.get('sens', '3'),
   force: store.get('force', ''),
+  engine: store.get('engine', 'apple'),
   mic: store.get('mic', ''),
   langs: store.get('langs', 'de,hr,ko').split(',').filter(Boolean),
 };
 $('model').value = cfg.model; $('device').value = cfg.device; $('speak').value = cfg.speak;
 $('sens').value = cfg.sens; $('force').value = cfg.force;
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SpeechRec) { $('engine').querySelector('[value=apple]').disabled = true; cfg.engine = 'whisper'; }
+$('engine').value = cfg.engine;
 for (const c of $('langs').querySelectorAll('input')) c.checked = cfg.langs.includes(c.value);
 if (!navigator.gpu) { $('device').querySelector('[value=webgpu]').disabled = true; if (cfg.device === 'webgpu') cfg.device = 'wasm'; $('device').value = 'wasm'; }
 
@@ -159,7 +169,7 @@ const worker = new Worker('worker.js', { type: 'module' });
 let modelReady = false;
 function loadModel() {
   modelReady = false; $('go').disabled = !listening; if (!listening) $('go').textContent = 'Loading…';
-  setStatus('Loading speech model…', 'busy');
+  setStatus('Loading models…', 'busy');
   worker.postMessage({ type: 'load', model: cfg.model, device: cfg.device });
 }
 
@@ -185,6 +195,7 @@ worker.onmessage = e => {
   } else if (m.type === 'partial') {
     const it = items.get(m.id); if (!it) return; it.original = m.original; render(it);
   } else if (m.type === 'result') onResult(m);
+  else if (m.type === 'mtResult') onMT(m);
   else if (m.type === 'original') {
     const it = items.get(m.id); if (it) { it.original = m.original; render(it); }
   } else if (m.type === 'error') {
@@ -226,7 +237,8 @@ function drainOriginals() {
 function render(it) {
   const lang = it.lang ? `<span class="lang">${NAMES[it.lang] || it.lang}</span>` : '';
   const en = it.skip ? it.original : it.english;
-  const meta = it.done ? `${(it.audio.length / SR).toFixed(1)} s · ready ${(it.latency / 1000).toFixed(1)} s after they stopped` : 'translating…';
+  const dur = it.audio.length ? `${(it.audio.length / SR).toFixed(1)} s · ` : '';
+  const meta = it.done ? `${dur}ready ${(it.latency / 1000).toFixed(1)} s after they stopped` : (it.sent ? 'translating…' : 'listening…');
   it.el.className = it.skip ? 'skip' : '';
   it.el.innerHTML = `<div class="en">${lang}${esc(en || (it.done ? '' : '…'))}</div>` +
     (it.original && !it.skip ? `<div class="orig">${esc(it.original)}</div>` : '') + `<div class="meta">${meta}</div>`;
@@ -276,9 +288,13 @@ let seq = 0;
 const PRE = 0.3, HANG = 0.7, MIN_SPEECH = 0.6, MAX_SEG = 12; // seconds
 let ring = [], inSpeech = false, segBuf = [], segLen = 0, speechLen = 0, silence = 0, floor = 0.004, ratio = 1;
 
+function primeSpeech() {
+  // Must run inside a tap, or iOS blocks speech output later.
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Ready'); u.volume = 0.01; if (voice) u.voice = voice; speechSynthesis.speak(u); } catch {}
+}
 async function start() {
-  // Prime speech output inside the tap so iOS allows it later.
-  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch {}
+  primeSpeech();
+  if (cfg.engine === 'apple' && SpeechRec) return startApple();
   const constraints = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(cfg.mic ? { deviceId: { exact: cfg.mic } } : {}) } };
   try { stream = await navigator.mediaDevices.getUserMedia(constraints); }
   catch (e) {
@@ -300,6 +316,7 @@ async function start() {
   refreshMics();
 }
 function stop() {
+  if (rec) return stopApple();
   listening = false;
   try { proc && proc.disconnect(); src && src.disconnect(); } catch {}
   stream && stream.getTracks().forEach(t => t.stop());
@@ -349,11 +366,67 @@ function endSegment() {
   const id = ++seq;
   const el = document.createElement('div'); el.dataset.id = id;
   const it = { id, audio, el, endedAt: performance.timeOrigin + performance.now() - silence * 1000 };
+  it.sent = performance.now();
   items.set(id, it); render(it);
   pending++;
   setStatus(pending > 1 ? `Translating (${pending} waiting)…` : 'Translating…', 'busy');
   const candidates = [...new Set([...cfg.langs, 'en'])];
   worker.postMessage({ type: 'process', id, audio, candidates, forced: cfg.force || null });
+}
+
+// ---------- fast engine: Apple speech recognition + on-phone translation ----------
+let rec = null, appleItem = null, appleLang = 'de';
+const LOCALE = { de: 'de-DE', hr: 'hr-HR', ko: 'ko-KR' };
+function startApple() {
+  appleLang = cfg.force || 'de';
+  rec = new SpeechRec();
+  rec.lang = LOCALE[appleLang]; rec.continuous = true; rec.interimResults = true;
+  rec.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i], text = r[0].transcript.trim();
+      if (!text) continue;
+      if (!appleItem) {
+        const id = ++seq, el = document.createElement('div'); el.dataset.id = id;
+        appleItem = { id, el, lang: appleLang, audio: { length: 0 }, original: '', english: '' };
+        items.set(id, appleItem);
+      }
+      appleItem.original = text; appleItem.lastHeard = performance.timeOrigin + performance.now();
+      render(appleItem);
+      setStatus('Hearing speech…', 'speech');
+      if (r.isFinal) finishApple();
+    }
+  };
+  rec.onerror = e => { log(`[apple] error ${e.error}`); if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { setStatus('Speech recognition not allowed — check Settings › Safari', 'err'); stopApple(); } };
+  rec.onend = () => { if (appleItem) finishApple(); if (rec && listening) { try { rec.start(); } catch {} } };
+  try { rec.start(); } catch (e) { log(`[apple] start failed ${e.message}`); }
+  listening = true; $('go').textContent = 'Stop'; $('go').classList.add('on');
+  setStatus(`Listening (fast, ${NAMES[appleLang]})`, 'listen');
+  navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {});
+  log(`[apple] listening ${rec.lang}`);
+}
+function finishApple() {
+  const it = appleItem; appleItem = null; if (!it || !it.original) return;
+  it.endedAt = it.lastHeard; it.sent = performance.now();
+  pending++;
+  setStatus('Translating…', 'busy');
+  worker.postMessage({ type: 'mt', id: it.id, lang: it.lang, text: it.original });
+}
+function onMT(m) {
+  pending = Math.max(0, pending - 1);
+  const it = items.get(m.id); if (!it) return;
+  it.done = true; it.english = m.missing ? '(no on-phone translator for this language yet)' : m.english;
+  it.latency = performance.timeOrigin + performance.now() - it.endedAt;
+  log(`[#${m.id}] ${it.lang} fast mt=${(m.ms / 1000).toFixed(2)}s wait=${(it.latency / 1000).toFixed(2)}s\n   orig: ${it.original}\n   en:   ${it.english}`);
+  render(it);
+  if (!m.missing && it.english) say(it);
+  setStatus(listening ? `Listening (fast, ${NAMES[appleLang]})` : 'Ready', listening ? 'listen' : 'ready');
+}
+function stopApple() {
+  listening = false; const r = rec; rec = null;
+  try { r.stop(); } catch {}
+  try { wakeLock && wakeLock.release(); } catch {} wakeLock = null;
+  $('go').textContent = 'Start listening'; $('go').classList.remove('on');
+  setStatus('Stopped', 'ready');
 }
 
 // ---------- settings dialog ----------
@@ -369,13 +442,14 @@ $('close').onclick = () => $('settings').close();
 $('settings').addEventListener('close', () => {
   const langs = [...$('langs').querySelectorAll('input:checked')].map(c => c.value);
   const reloadModel = $('model').value !== cfg.model || $('device').value !== cfg.device;
+  const engineChanged = $('engine').value !== cfg.engine || $('force').value !== cfg.force;
   const micChanged = $('mic').value !== cfg.mic;
-  Object.assign(cfg, { model: $('model').value, device: $('device').value, speak: $('speak').value, sens: $('sens').value, force: $('force').value, mic: $('mic').value, langs: langs.length ? langs : ['de'] });
-  for (const k of ['model', 'device', 'speak', 'sens', 'force', 'mic']) store.set(k, cfg[k]);
+  Object.assign(cfg, { engine: $('engine').value, model: $('model').value, device: $('device').value, speak: $('speak').value, sens: $('sens').value, force: $('force').value, mic: $('mic').value, langs: langs.length ? langs : ['de'] });
+  for (const k of ['engine', 'model', 'device', 'speak', 'sens', 'force', 'mic']) store.set(k, cfg[k]);
   store.set('langs', cfg.langs.join(','));
   if (cfg.speak !== 'on') { speechSynthesis.cancel(); speakQueue = []; }
   if (reloadModel) loadModel();
-  if (micChanged && listening) { stop(); start(); }
+  if ((micChanged || engineChanged) && listening) { stop(); setTimeout(start, 300); }
 });
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('log').value); } catch { $('log').removeAttribute('readonly'); $('log').select(); document.execCommand('copy'); $('log').setAttribute('readonly', ''); }
