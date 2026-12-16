@@ -155,7 +155,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.17';
+const VERSION = '0.18';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -623,7 +623,10 @@ async function startGemini() {
     };
     ws.onmessage = async ev => {
       if (!gem || gem.ws !== ws) return;
-      let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch { return; }
+      let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch { log('[gemini] unreadable message'); return; }
+      gem.msgs = (gem.msgs || 0) + 1;
+      if (gem.msgs <= 6) log(`[gemini] message ${gem.msgs}: ${Object.keys(m).join(',')}${m.serverContent ? ' / ' + Object.keys(m.serverContent).join(',') : ''}`);
+      if (m.error) log(`[gemini] server error: ${JSON.stringify(m.error).slice(0, 200)}`);
       if (m.setupComplete) { gem.ready = true; gem.reconnects = 0; log(`[gemini] ready (${at.model}${at.instructions ? ' + context' : ''})`); setStatus('Listening · Gemini (any language)', 'listen'); return; }
       if (m.goAway) log(`[gemini] server will close soon (${m.goAway.timeLeft || ''})`);
       const sc = m.serverContent; if (!sc) return;
@@ -664,6 +667,8 @@ async function startGemini() {
       const all = new Int16Array(pendLen); let o = 0; for (const p of pend) { all.set(p, o); o += p.length; }
       pend = []; pendLen = 0;
       gem.ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64FromInt16(all), mimeType: 'audio/pcm;rate=16000' } } }));
+      gem.sent = (gem.sent || 0) + 1;
+      if (gem.sent === 1 || gem.sent % 50 === 0) log(`[gemini] audio chunks sent: ${gem.sent} (level ${Math.sqrt(sq / n).toFixed(3)})`);
     }
   };
   src.connect(proc); proc.connect(ctx.destination);
@@ -671,6 +676,7 @@ async function startGemini() {
 }
 function stopGemini(reason) {
   const g = gem; gem = null; listening = false;
+  log(`[gemini] stopped ${reason ? '— ' + reason : 'by you'} (sent ${g?.sent || 0} audio chunks, got ${g?.msgs || 0} messages)`);
   if (g) {
     g.closedByUs = true;
     try { g.ws && g.ws.close(); } catch {}
