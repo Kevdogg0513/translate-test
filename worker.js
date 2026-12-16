@@ -169,7 +169,7 @@ self.onmessage = e => {
   busy = busy.then(async () => {
     try {
       if (m.type === 'glossary') glossary = m.items;
-      else if (m.type === 'load') { await loadASR(m.model, m.device); loadMT('de'); }
+      else if (m.type === 'load') { await loadASR(m.model, m.device); }
       else if (m.type === 'process') await process(m.id, m.audio, m.candidates, m.forced);
       else if (m.type === 'original') await original(m.id);
       else if (m.type === 'mt') {

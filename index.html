@@ -155,7 +155,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.15';
+const VERSION = '0.16';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -193,7 +193,7 @@ function setStatus(text, state) { $('status').textContent = text; $('dot').class
 
 // ---------- worker ----------
 const worker = new Worker('worker.js?v=' + VERSION, { type: 'module' });
-let modelReady = false;
+let modelReady = false, whisperRequested = false;
 function loadModel() {
   modelReady = false; $('go').disabled = !listening; if (!listening) $('go').textContent = 'Loading…';
   setStatus('Loading models…', 'busy');
@@ -727,7 +727,8 @@ $('settings').addEventListener('close', () => {
   store.set('langs', cfg.langs.join(','));
   if (cfg.speak !== 'on') { speechSynthesis.cancel(); speakQueue = []; }
   drawLangBar();
-  if (reloadModel) loadModel();
+  if (reloadModel && cfg.engine === 'whisper') { whisperRequested = true; loadModel(); }
+  ensureWhisper();
   if ((micChanged || engineChanged) && listening) { stop(); setTimeout(start, 300); }
 });
 $('voice').onchange = () => { store.set('voice', $('voice').value); pickVoice(); };
@@ -750,6 +751,8 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 $('ver').textContent = VERSION;
+// Whisper (large, memory-hungry) loads only when Private mode needs it.
+function ensureWhisper() { if (cfg.engine === 'whisper' && !modelReady && !whisperRequested) { whisperRequested = true; loadModel(); } }
 // Self-update: GitHub caches pages ~10 min, so ask for the latest version number directly and
 // reload under a new address (which bypasses the cache) when it differs.
 async function checkUpdate() {
@@ -757,8 +760,11 @@ async function checkUpdate() {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     const { version } = await r.json();
     if (version && version !== VERSION && !listening) {
+      // Guard against reload loops while GitHub is still deploying: at most 2 tries per version per session.
+      let tries = 0; try { tries = +(sessionStorage.getItem('upd.' + version) || 0); sessionStorage.setItem('upd.' + version, tries + 1); } catch {}
+      if (tries >= 2) { log(`[update] ${version} not live yet — staying on ${VERSION}`); return; }
       log(`[update] ${VERSION} → ${version}`); setStatus(`Updating to ${version}…`, 'busy');
-      location.replace(location.pathname + '?v=' + encodeURIComponent(version));
+      setTimeout(() => location.replace(location.pathname + '?v=' + encodeURIComponent(version) + '&t=' + Date.now()), 600);
     }
   } catch {}
 }
@@ -775,7 +781,8 @@ function sendGlossary() {
   worker.postMessage({ type: 'glossary', items });
 }
 sendGlossary();
-loadModel();
+if (cfg.engine === 'whisper') { whisperRequested = true; loadModel(); }
+else { $('go').disabled = false; $('go').textContent = 'Start listening'; setStatus('Ready', 'ready'); }
 </script>
 </body>
 </html>
