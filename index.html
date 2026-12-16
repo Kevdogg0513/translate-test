@@ -134,7 +134,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.4';
+const VERSION = '0.5';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -295,7 +295,7 @@ function primeSpeech() {
 async function start() {
   primeSpeech();
   if (cfg.engine === 'apple' && SpeechRec) return startApple();
-  const constraints = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(cfg.mic ? { deviceId: { exact: cfg.mic } } : {}) } };
+  const constraints = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, ...(cfg.mic ? { deviceId: { exact: cfg.mic } } : {}) } };
   try { stream = await navigator.mediaDevices.getUserMedia(constraints); }
   catch (e) {
     if (cfg.mic) { cfg.mic = ''; store.set('mic', ''); return start(); }
