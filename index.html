@@ -157,7 +157,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.19';
+const VERSION = '0.20';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -327,8 +327,8 @@ function nextSay() {
 
 // ---------- microphone choice ----------
 // Device ids differ per site and only get labels after permission, so 'phone' is resolved by label each time.
-async function openMic() {
-  const base = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
+async function openMic(opts = {}) {
+  const base = { echoCancellation: !!opts.echo, noiseSuppression: false, autoGainControl: true };
   let want = cfg.mic;
   let s = await navigator.mediaDevices.getUserMedia({ audio: want && want !== 'phone' ? { ...base, deviceId: { exact: want } } : base });
   if (want === 'phone') {
@@ -591,12 +591,14 @@ function gemFinish() {
 async function startGemini() {
   if (!cfg.gkey) { setStatus('Add your Gemini API key in ⚙︎ first', 'err'); $('settings').showModal(); return; }
   let stream;
-  try { stream = await openMic(); } catch (e) { setStatus('Microphone blocked', 'err'); log(`[mic] ${e.message}`); return; }
+  // Echo cancellation on: otherwise the mic can hear Gemini's own English and feed it back in.
+  try { stream = await openMic({ echo: true }); } catch (e) { setStatus('Microphone blocked', 'err'); log(`[mic] ${e.message}`); return; }
   const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC(); await ctx.resume();
   gem = { ctx, stream, playAt: 0, item: null, closedByUs: false, ws: null, ready: false };
   listening = true; $('go').textContent = 'Stop'; $('go').classList.add('on');
   setStatus('Connecting to Gemini…', 'busy');
-  log(`[mic] ${stream.getAudioTracks()[0]?.label} @ ${ctx.sampleRate} Hz`);
+  const outRoute = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).some(d => /airpods|headphone|bluetooth/i.test(d.label)) ? 'headphones connected' : 'no headphones detected (phone speaker)';
+  log(`[mic] ${stream.getAudioTracks()[0]?.label} @ ${ctx.sampleRate} Hz · ${outRoute} · echo cancellation on`);
   navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {});
   try {
     const live = await listLiveModels(cfg.gkey);
@@ -663,9 +665,14 @@ async function startGemini() {
   const r = ctx.sampleRate / 16000; let pend = [], pendLen = 0;
   proc.onaudioprocess = e => {
     if (!gem || !gem.ws || !gem.ready || gem.ws.readyState !== 1) return;
+    // Resample to 16 kHz by averaging each source span (acts as a low-pass, avoids aliasing distortion).
     const x = e.inputBuffer.getChannelData(0), n = Math.floor(x.length / r), out = new Int16Array(n);
     let sq = 0;
-    for (let i = 0; i < n; i++) { const v = x[Math.floor(i * r)]; sq += v * v; out[i] = Math.max(-1, Math.min(1, v)) * 32767; }
+    for (let i = 0; i < n; i++) {
+      const a = Math.floor(i * r), b = Math.min(x.length, Math.floor((i + 1) * r)); let acc = 0;
+      for (let j = a; j < b; j++) acc += x[j];
+      const v = acc / Math.max(1, b - a); sq += v * v; out[i] = Math.max(-1, Math.min(1, v)) * 32767;
+    }
     $('level').style.width = Math.min(100, Math.sqrt(sq / n) * 900) + '%';
     pend.push(out); pendLen += n;
     if (pendLen >= 1600) {
