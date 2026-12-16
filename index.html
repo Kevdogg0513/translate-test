@@ -100,6 +100,8 @@
   <div id="geminiBox">
     <label for="gkey">Gemini API key</label>
     <input id="gkey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste key from aistudio.google.com/apikey" style="width:100%;background:#000;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit">
+    <div class="btns" style="margin-top:8px"><button id="testKey">Test key</button></div>
+    <div class="note" id="keyResult"></div>
     <div class="note">Stored only on this phone. Get a free key at <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>.</div>
     <label for="gvoice">Translation voice</label>
     <select id="gvoice"><option value="gemini">Gemini's voice (natural, follows the speaker's tone)</option><option value="iphone">iPhone voice (picked below)</option></select>
@@ -153,7 +155,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.14';
+const VERSION = '0.15';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -518,8 +520,31 @@ function stopApple() {
 }
 
 // ---------- best engine: Gemini Live Translate (cloud) ----------
+// Ask Google which live models this key can use (also surfaces key/region errors in plain words).
+async function listLiveModels(key) {
+  const out = []; let page = '';
+  for (let i = 0; i < 5; i++) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(key)}${page ? '&pageToken=' + page : ''}`);
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error?.message || `HTTP ${r.status}`);
+    for (const m of j.models || []) if ((m.supportedGenerationMethods || []).includes('bidiGenerateContent')) out.push(m.name.replace('models/', ''));
+    if (!j.nextPageToken) break; page = j.nextPageToken;
+  }
+  return out;
+}
+$('testKey').onclick = async () => {
+  const key = $('gkey').value.trim(); if (!key) { $('keyResult').textContent = 'Paste a key first.'; return; }
+  $('keyResult').textContent = 'Checking…';
+  try {
+    const live = await listLiveModels(key);
+    const tr = live.filter(m => /translate/.test(m));
+    $('keyResult').innerHTML = `<span style="color:var(--ok)">Key works.</span> Live translate models: ${esc(tr.join(', ') || 'none')}. Other live models: ${esc(live.filter(m => !/translate/.test(m)).join(', ') || 'none')}`;
+    log(`[gemini] key ok; translate models: ${tr.join(', ') || 'none'}; live: ${live.join(', ')}`);
+  } catch (e) { $('keyResult').innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; log(`[gemini] key test failed: ${e.message}`); }
+};
+
 // Newest model first; fall back if the account or API doesn't accept it yet.
-const GEMINI_ATTEMPTS = [
+let GEMINI_ATTEMPTS = [
   { model: 'gemini-4-live-translate', instructions: true },
   { model: 'gemini-4-live-translate', instructions: false },
   { model: 'gemini-3.5-live-translate-preview', instructions: false },
@@ -573,10 +598,16 @@ async function startGemini() {
   setStatus('Connecting to Gemini…', 'busy');
   log(`[mic] ${stream.getAudioTracks()[0]?.label} @ ${ctx.sampleRate} Hz`);
   navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {});
+  try {
+    const live = await listLiveModels(cfg.gkey);
+    const tr = live.filter(m => /translate/.test(m)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+    log(`[gemini] translate models for this key: ${tr.join(', ') || 'none'}`);
+    if (tr.length) { GEMINI_ATTEMPTS.length = 0; for (const m of tr) GEMINI_ATTEMPTS.push({ model: m, instructions: true }, { model: m, instructions: false }); }
+  } catch (e) { log(`[gemini] key check failed: ${e.message}`); stopGemini(`Gemini: ${e.message}`); return; }
   const ai = new GoogleGenAI({ apiKey: cfg.gkey });
   gem.attempt = 0;
   const connect = async () => {
-    const at = GEMINI_ATTEMPTS[gem.attempt];
+    const at = GEMINI_ATTEMPTS[gem.attempt]; const myAttempt = gem.attempt;
     gem.ready = false;
     log(`[gemini] connecting ${at.model}${at.instructions ? ' + context' : ''}`);
     const config = { responseModalities: [Modality.AUDIO], inputAudioTranscription: {}, outputAudioTranscription: {},
@@ -607,6 +638,7 @@ async function startGemini() {
           onerror: e => log(`[gemini] error ${e.message || e.type || e}`),
           onclose: e => {
             log(`[gemini] closed ${e.code || ''} ${e.reason || ''}`);
+            if (gem && gem.attempt !== myAttempt) return; // stale close from an earlier attempt
             if (gem && !gem.closedByUs && listening) {
               if (/api key|permission|auth|quota|exceed|billing/i.test(e.reason || '')) { stopGemini(`Gemini: ${e.reason}`); return; }
               if (!gem.ready && gem.attempt < GEMINI_ATTEMPTS.length - 1) { gem.attempt++; setTimeout(() => gem && listening && connect(), 300); return; }
@@ -619,7 +651,8 @@ async function startGemini() {
       });
     } catch (e) {
       log(`[gemini] connect failed ${e.message}`);
-      if (gem && gem.attempt < GEMINI_ATTEMPTS.length - 1 && !/api key|permission/i.test(e.message)) { gem.attempt++; return connect(); }
+      if (gem && gem.attempt === myAttempt && gem.attempt < GEMINI_ATTEMPTS.length - 1 && !/api key|permission/i.test(e.message)) { gem.attempt++; return connect(); }
+      if (gem && gem.attempt !== myAttempt) return;
       stopGemini('Gemini connection failed — check key and internet');
     }
   };
