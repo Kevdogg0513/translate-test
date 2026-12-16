@@ -155,7 +155,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.16';
+const VERSION = '0.17';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -587,13 +587,10 @@ function gemFinish() {
 }
 async function startGemini() {
   if (!cfg.gkey) { setStatus('Add your Gemini API key in ⚙︎ first', 'err'); $('settings').showModal(); return; }
-  let GoogleGenAI, Modality;
-  try { ({ GoogleGenAI, Modality } = await import('https://cdn.jsdelivr.net/npm/@google/genai@3.10.0/+esm')); }
-  catch (e) { log(`[gemini] could not load SDK: ${e.message}`); setStatus('Could not load Gemini — check internet', 'err'); return; }
   let stream;
   try { stream = await openMic(); } catch (e) { setStatus('Microphone blocked', 'err'); log(`[mic] ${e.message}`); return; }
   const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC(); await ctx.resume();
-  gem = { ctx, stream, playAt: 0, item: null, closedByUs: false };
+  gem = { ctx, stream, playAt: 0, item: null, closedByUs: false, ws: null, ready: false };
   listening = true; $('go').textContent = 'Stop'; $('go').classList.add('on');
   setStatus('Connecting to Gemini…', 'busy');
   log(`[mic] ${stream.getAudioTracks()[0]?.label} @ ${ctx.sampleRate} Hz`);
@@ -602,67 +599,62 @@ async function startGemini() {
     const live = await listLiveModels(cfg.gkey);
     const tr = live.filter(m => /translate/.test(m)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
     log(`[gemini] translate models for this key: ${tr.join(', ') || 'none'}`);
-    if (tr.length) { GEMINI_ATTEMPTS.length = 0; for (const m of tr) GEMINI_ATTEMPTS.push({ model: m, instructions: true }, { model: m, instructions: false }); }
+    if (tr.length) { GEMINI_ATTEMPTS = []; for (const m of tr) GEMINI_ATTEMPTS.push({ model: m, instructions: true }, { model: m, instructions: false }); }
   } catch (e) { log(`[gemini] key check failed: ${e.message}`); stopGemini(`Gemini: ${e.message}`); return; }
-  const ai = new GoogleGenAI({ apiKey: cfg.gkey });
   gem.attempt = 0;
-  const connect = async () => {
-    const at = GEMINI_ATTEMPTS[gem.attempt]; const myAttempt = gem.attempt;
+
+  // Direct WebSocket to the Live API (no SDK), so every step and error is visible in the log.
+  const connect = () => {
+    if (!gem) return;
+    const at = GEMINI_ATTEMPTS[gem.attempt], myAttempt = gem.attempt;
     gem.ready = false;
     log(`[gemini] connecting ${at.model}${at.instructions ? ' + context' : ''}`);
-    const config = { responseModalities: [Modality.AUDIO], inputAudioTranscription: {}, outputAudioTranscription: {},
-                     translationConfig: { targetLanguageCode: 'en', echoTargetLanguage: false } };
-    if (at.instructions) config.systemInstruction = { parts: [{ text: geminiInstructions() }] };
-    try {
-      gem.session = await ai.live.connect({
-        model: at.model,
-        config,
-        callbacks: {
-          onopen: () => { if (gem) gem.reconnects = 0; log('[gemini] connected'); setStatus('Listening · Gemini (any language)', 'listen'); },
-          onmessage: m => {
-            if (m.setupComplete && gem) { gem.ready = true; log(`[gemini] ready (${at.model})`); }
-            const sc = m.serverContent; if (!sc || !gem) return;
-            gem.ready = true;
-            const now = performance.timeOrigin + performance.now();
-            if (sc.inputTranscription?.text) {
-              const it = gemItem(); it.original += sc.inputTranscription.text; it.lastInAt = now;
-              if (sc.inputTranscription.languageCode) it.lang = sc.inputTranscription.languageCode.slice(0, 2);
-              render(it); setStatus('Hearing speech…', 'speech');
-            }
-            if (sc.outputTranscription?.text) {
-              const it = gemItem(); it.english += sc.outputTranscription.text; it.firstOutAt ||= now; render(it);
-            }
-            for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) playPcm24(p.inlineData.data);
-            if (sc.turnComplete || sc.generationComplete) { gemFinish(); setStatus('Listening · Gemini (any language)', 'listen'); }
-          },
-          onerror: e => log(`[gemini] error ${e.message || e.type || e}`),
-          onclose: e => {
-            log(`[gemini] closed ${e.code || ''} ${e.reason || ''}`);
-            if (gem && gem.attempt !== myAttempt) return; // stale close from an earlier attempt
-            if (gem && !gem.closedByUs && listening) {
-              if (/api key|permission|auth|quota|exceed|billing/i.test(e.reason || '')) { stopGemini(`Gemini: ${e.reason}`); return; }
-              if (!gem.ready && gem.attempt < GEMINI_ATTEMPTS.length - 1) { gem.attempt++; setTimeout(() => gem && listening && connect(), 300); return; }
-              if ((gem.reconnects = (gem.reconnects || 0) + 1) > 5) { stopGemini('Gemini keeps disconnecting — see log'); return; }
-              setStatus('Reconnecting…', 'busy');
-              setTimeout(() => gem && listening && connect(), 800); // sessions can end; reconnect
-            }
-          },
-        },
-      });
-    } catch (e) {
-      log(`[gemini] connect failed ${e.message}`);
-      if (gem && gem.attempt === myAttempt && gem.attempt < GEMINI_ATTEMPTS.length - 1 && !/api key|permission/i.test(e.message)) { gem.attempt++; return connect(); }
-      if (gem && gem.attempt !== myAttempt) return;
-      stopGemini('Gemini connection failed — check key and internet');
-    }
+    const url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(cfg.gkey);
+    let ws;
+    try { ws = new WebSocket(url); } catch (e) { log(`[gemini] socket failed ${e.message}`); stopGemini('Gemini: could not open connection'); return; }
+    gem.ws = ws;
+    ws.onopen = () => {
+      log('[gemini] socket open, sending setup');
+      const setup = { model: 'models/' + at.model,
+        generationConfig: { responseModalities: ['AUDIO'], translationConfig: { targetLanguageCode: 'en', echoTargetLanguage: false } },
+        inputAudioTranscription: {}, outputAudioTranscription: {} };
+      if (at.instructions) setup.systemInstruction = { parts: [{ text: geminiInstructions() }] };
+      ws.send(JSON.stringify({ setup }));
+    };
+    ws.onmessage = async ev => {
+      if (!gem || gem.ws !== ws) return;
+      let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch { return; }
+      if (m.setupComplete) { gem.ready = true; gem.reconnects = 0; log(`[gemini] ready (${at.model}${at.instructions ? ' + context' : ''})`); setStatus('Listening · Gemini (any language)', 'listen'); return; }
+      if (m.goAway) log(`[gemini] server will close soon (${m.goAway.timeLeft || ''})`);
+      const sc = m.serverContent; if (!sc) return;
+      const now = performance.timeOrigin + performance.now();
+      if (sc.inputTranscription?.text) {
+        const it = gemItem(); it.original += sc.inputTranscription.text; it.lastInAt = now;
+        if (sc.inputTranscription.languageCode) it.lang = sc.inputTranscription.languageCode.slice(0, 2);
+        render(it); setStatus('Hearing speech…', 'speech');
+      }
+      if (sc.outputTranscription?.text) { const it = gemItem(); it.english += sc.outputTranscription.text; it.firstOutAt ||= now; render(it); }
+      for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) playPcm24(p.inlineData.data);
+      if (sc.turnComplete || sc.generationComplete) { gemFinish(); setStatus('Listening · Gemini (any language)', 'listen'); }
+    };
+    ws.onerror = () => log('[gemini] socket error');
+    ws.onclose = e => {
+      log(`[gemini] closed ${e.code} ${e.reason || '(no reason given)'}`);
+      if (!gem || gem.ws !== ws || gem.closedByUs || !listening) return;
+      if (/api key|permission|quota|exceed|billing/i.test(e.reason || '')) { stopGemini(`Gemini: ${e.reason}`); return; }
+      if (!gem.ready && gem.attempt < GEMINI_ATTEMPTS.length - 1) { gem.attempt++; setTimeout(connect, 300); return; }
+      if (!gem.ready) { stopGemini(`Gemini refused: ${e.reason || 'code ' + e.code}`); return; }
+      if ((gem.reconnects = (gem.reconnects || 0) + 1) > 5) { stopGemini('Gemini keeps disconnecting — see log'); return; }
+      setStatus('Reconnecting…', 'busy'); setTimeout(connect, 800); // sessions end after a while; reconnect
+    };
   };
-  await connect();
-  if (!gem) return;
+  connect();
+
   // Stream the mic as 16 kHz 16-bit PCM in ~100 ms chunks.
   const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(2048, 1, 1);
   const r = ctx.sampleRate / 16000; let pend = [], pendLen = 0;
   proc.onaudioprocess = e => {
-    if (!gem || !gem.session) return;
+    if (!gem || !gem.ws || !gem.ready || gem.ws.readyState !== 1) return;
     const x = e.inputBuffer.getChannelData(0), n = Math.floor(x.length / r), out = new Int16Array(n);
     let sq = 0;
     for (let i = 0; i < n; i++) { const v = x[Math.floor(i * r)]; sq += v * v; out[i] = Math.max(-1, Math.min(1, v)) * 32767; }
@@ -671,7 +663,7 @@ async function startGemini() {
     if (pendLen >= 1600) {
       const all = new Int16Array(pendLen); let o = 0; for (const p of pend) { all.set(p, o); o += p.length; }
       pend = []; pendLen = 0;
-      try { gem.session.sendRealtimeInput({ audio: { data: b64FromInt16(all), mimeType: 'audio/pcm;rate=16000' } }); } catch {}
+      gem.ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64FromInt16(all), mimeType: 'audio/pcm;rate=16000' } } }));
     }
   };
   src.connect(proc); proc.connect(ctx.destination);
@@ -681,7 +673,7 @@ function stopGemini(reason) {
   const g = gem; gem = null; listening = false;
   if (g) {
     g.closedByUs = true;
-    try { g.session && g.session.close(); } catch {}
+    try { g.ws && g.ws.close(); } catch {}
     try { g.proc && g.proc.disconnect(); g.src && g.src.disconnect(); } catch {}
     g.stream && g.stream.getTracks().forEach(t => t.stop());
     try { g.ctx.close(); } catch {}
