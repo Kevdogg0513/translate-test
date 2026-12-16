@@ -53,6 +53,7 @@ async function encode(audio) {
 }
 
 // Whisper often labels Croatian as Bosnian or Serbian; count those as Croatian.
+let lastLang = null;
 const ALIASES = { hr: ['hr', 'bs', 'sr'] };
 
 async function detectLanguage(enc, candidates) {
@@ -69,6 +70,11 @@ async function detectLanguage(enc, candidates) {
   let sum = 0;
   for (const [c, v] of raw) { const e = Math.exp(v - max); probs[c] = (probs[c] || 0) + e; sum += e; }
   for (const c in probs) probs[c] /= sum;
+  // Priors: English must clearly win before we skip it, and conversations rarely switch language.
+  if (probs.en != null) probs.en *= 0.35;
+  if (lastLang && probs[lastLang] != null) probs[lastLang] *= 1.6;
+  const tot = Object.values(probs).reduce((a, b) => a + b, 0);
+  for (const c in probs) probs[c] /= tot;
   const lang = Object.entries(probs).sort((a, b) => b[1] - a[1])[0][0];
   return { lang, probs };
 }
@@ -92,6 +98,7 @@ async function process(id, audio, candidates, forced) {
   else ({ lang, probs } = await detectLanguage(enc, candidates));
   t.detect = performance.now();
   post('detected', { id, lang, probs });
+  if (!forced) lastLang = lang;
   const word = LANG_WORD[lang] || lang;
 
   if (lang === 'en') {

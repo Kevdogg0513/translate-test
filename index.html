@@ -121,13 +121,14 @@
   <label>Log</label>
   <textarea id="log" readonly></textarea>
   <div class="btns"><button id="copy">Copy log</button><button id="close" class="primary">Done</button></div>
-  <div class="note">Changing model or “Runs on” reloads the speech model. Everything runs on this phone; nothing is saved. <a href="test.html">Old test page</a></div>
+  <div class="note">Changing model or “Runs on” reloads the speech model. Everything runs on this phone; nothing is saved. Version <span id="ver"></span>. <a href="test.html">Old test page</a></div>
 </dialog>
 
 <script>
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
+const VERSION = '0.3';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -149,7 +150,7 @@ if (!navigator.gpu) { $('device').querySelector('[value=webgpu]').disabled = tru
 // ---------- log ----------
 const lines = [];
 function log(s) { lines.push(s); if (lines.length > 400) lines.shift(); $('log').value = lines.join('\n'); $('log').scrollTop = 1e9; }
-log(`[env] WebGPU=${!!navigator.gpu} threads=${navigator.hardwareConcurrency} model=${cfg.model.split('/')[1]} device=${cfg.device}`);
+log(`[env] v${VERSION} WebGPU=${!!navigator.gpu} threads=${navigator.hardwareConcurrency} model=${cfg.model.split('/')[1]} device=${cfg.device}`);
 
 function setStatus(text, state) { $('status').textContent = text; $('dot').className = state || ''; }
 
@@ -195,7 +196,7 @@ worker.onmessage = e => {
 worker.onerror = e => { log(`[worker] ${e.message}`); setStatus('Worker error — see log', 'err'); };
 
 // Common Whisper output on noise or silence.
-const HALLUCINATIONS = /^(thank you\.?|thanks for watching!?|you|bye\.?|\.+|subtitles by.*|♪+)$/i;
+const HALLUCINATIONS = /^(\[.*\]|\(.*\)|thank you\.?|thanks for watching!?|you|bye\.?|\.+|subtitles by.*|♪+)$/i;
 
 function onResult(m) {
   pending = Math.max(0, pending - 1);
@@ -272,7 +273,7 @@ function nextSay() {
 // ---------- microphone + speech detection ----------
 let listening = false, ctx = null, stream = null, proc = null, src = null, wakeLock = null;
 let seq = 0;
-const PRE = 0.3, HANG = 0.7, MIN_SPEECH = 0.45, MAX_SEG = 12; // seconds
+const PRE = 0.3, HANG = 0.7, MIN_SPEECH = 0.6, MAX_SEG = 12; // seconds
 let ring = [], inSpeech = false, segBuf = [], segLen = 0, speechLen = 0, silence = 0, floor = 0.004, ratio = 1;
 
 async function start() {
@@ -389,6 +390,7 @@ document.addEventListener('visibilitychange', async () => {
   }
 });
 
+$('ver').textContent = VERSION;
 loadModel();
 </script>
 </body>
