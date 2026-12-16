@@ -103,6 +103,8 @@
     <div class="btns" style="margin-top:8px"><button id="testKey">Test key</button></div>
     <div class="note" id="keyResult"></div>
     <div class="note">Stored only on this phone. Get a free key at <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>.</div>
+    <label for="gctx">Context hints</label>
+    <select id="gctx"><option value="on">Tell Gemini about me (Zagreb, Rimac, glossary names)</option><option value="off">No hints — plain translation</option></select>
     <label for="gvoice">Translation voice</label>
     <select id="gvoice"><option value="gemini">Gemini's voice (natural, follows the speaker's tone)</option><option value="iphone">iPhone voice (picked below)</option></select>
   </div>
@@ -155,7 +157,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.18';
+const VERSION = '0.19';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -169,6 +171,7 @@ const cfg = {
   engine: store.get('engine', 'apple'),
   gkey: store.get('gkey', ''),
   gvoice: store.get('gvoice', 'gemini'),
+  gctx: store.get('gctx', 'on'),
   mic: store.get('mic2', 'phone'),
   langs: store.get('langs', 'de,hr,ko').split(',').filter(Boolean),
   gloss: store.get('gloss', 'Rimac: Rimac, Rimca, Rimcu, Rimcem, Rimcom'),
@@ -178,7 +181,7 @@ $('sens').value = cfg.sens; $('force').value = cfg.force;
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (!SpeechRec) { $('engine').querySelector('[value=apple]').disabled = true; cfg.engine = 'whisper'; }
 $('engine').value = cfg.engine;
-$('gkey').value = cfg.gkey; $('gvoice').value = cfg.gvoice;
+$('gkey').value = cfg.gkey; $('gvoice').value = cfg.gvoice; $('gctx').value = cfg.gctx;
 const showGemini = () => $('geminiBox').style.display = $('engine').value === 'gemini' ? '' : 'none';
 $('engine').addEventListener('change', showGemini); showGemini();
 for (const c of $('langs').querySelectorAll('input')) c.checked = cfg.langs.includes(c.value);
@@ -577,7 +580,7 @@ function gemItem() {
   return gem.item;
 }
 function gemFinish() {
-  const it = gem && gem.item; if (!it) return; gem.item = null;
+  const it = gem && gem.item; if (!it) return; gem.item = null; clearTimeout(gem.splitTimer);
   it.done = true; it.latency = Math.max(0, (it.firstOutAt || 0) - (it.lastInAt || it.firstOutAt || 0));
   if (!it.english.trim() && !it.original.trim()) { it.el.remove(); items.delete(it.id); return; }
   if (!it.english.trim()) { it.skip = true; }
@@ -599,7 +602,7 @@ async function startGemini() {
     const live = await listLiveModels(cfg.gkey);
     const tr = live.filter(m => /translate/.test(m)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
     log(`[gemini] translate models for this key: ${tr.join(', ') || 'none'}`);
-    if (tr.length) { GEMINI_ATTEMPTS = []; for (const m of tr) GEMINI_ATTEMPTS.push({ model: m, instructions: true }, { model: m, instructions: false }); }
+    if (tr.length) { GEMINI_ATTEMPTS = []; for (const m of tr) { if (cfg.gctx === 'on') GEMINI_ATTEMPTS.push({ model: m, instructions: true }); GEMINI_ATTEMPTS.push({ model: m, instructions: false }); } }
   } catch (e) { log(`[gemini] key check failed: ${e.message}`); stopGemini(`Gemini: ${e.message}`); return; }
   gem.attempt = 0;
 
@@ -631,6 +634,8 @@ async function startGemini() {
       if (m.goAway) log(`[gemini] server will close soon (${m.goAway.timeLeft || ''})`);
       const sc = m.serverContent; if (!sc) return;
       const now = performance.timeOrigin + performance.now();
+      clearTimeout(gem.splitTimer);
+      gem.splitTimer = setTimeout(() => { if (gem && gem.item) { gemFinish(); setStatus('Listening · Gemini (any language)', 'listen'); } }, 1600);
       if (sc.inputTranscription?.text) {
         const it = gemItem(); it.original += sc.inputTranscription.text; it.lastInAt = now;
         if (sc.inputTranscription.languageCode) it.lang = sc.inputTranscription.languageCode.slice(0, 2);
@@ -719,8 +724,8 @@ $('settings').addEventListener('close', () => {
   const engineChanged = $('engine').value !== cfg.engine || $('force').value !== cfg.force || $('gkey').value.trim() !== cfg.gkey;
   const micChanged = $('mic').value !== cfg.mic;
   if ($('gloss').value !== cfg.gloss) { cfg.gloss = $('gloss').value; store.set('gloss', cfg.gloss); sendGlossary(); }
-  Object.assign(cfg, { gkey: $('gkey').value.trim(), gvoice: $('gvoice').value, engine: $('engine').value, model: $('model').value, device: $('device').value, speak: $('speak').value, sens: $('sens').value, force: $('force').value, mic: $('mic').value, langs: langs.length ? langs : ['de'] });
-  for (const k of ['gkey', 'gvoice', 'engine', 'model', 'device', 'speak', 'sens', 'force']) store.set(k, cfg[k]);
+  Object.assign(cfg, { gctx: $('gctx').value, gkey: $('gkey').value.trim(), gvoice: $('gvoice').value, engine: $('engine').value, model: $('model').value, device: $('device').value, speak: $('speak').value, sens: $('sens').value, force: $('force').value, mic: $('mic').value, langs: langs.length ? langs : ['de'] });
+  for (const k of ['gctx', 'gkey', 'gvoice', 'engine', 'model', 'device', 'speak', 'sens', 'force']) store.set(k, cfg[k]);
   store.set('mic2', cfg.mic);
   store.set('langs', cfg.langs.join(','));
   if (cfg.speak !== 'on') { speechSynthesis.cancel(); speakQueue = []; }
