@@ -165,7 +165,7 @@ log(`[env] v${VERSION} WebGPU=${!!navigator.gpu} threads=${navigator.hardwareCon
 function setStatus(text, state) { $('status').textContent = text; $('dot').className = state || ''; }
 
 // ---------- worker ----------
-const worker = new Worker('worker.js', { type: 'module' });
+const worker = new Worker('worker.js?v=' + VERSION, { type: 'module' });
 let modelReady = false;
 function loadModel() {
   modelReady = false; $('go').disabled = !listening; if (!listening) $('go').textContent = 'Loading…';
