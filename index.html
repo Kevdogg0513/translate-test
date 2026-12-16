@@ -93,9 +93,17 @@
   <div class="note">English is always recognised and skipped (shown greyed, not spoken).</div>
   <label for="engine">Speech recognition</label>
   <select id="engine">
+    <option value="gemini">Best — Gemini Live Translate (cloud, auto language)</option>
     <option value="apple">Fast — Apple (audio goes to Apple, translation stays on phone)</option>
     <option value="whisper">Private — Whisper on this phone (slower)</option>
   </select>
+  <div id="geminiBox">
+    <label for="gkey">Gemini API key</label>
+    <input id="gkey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste key from aistudio.google.com/apikey" style="width:100%;background:#000;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit">
+    <div class="note">Stored only on this phone. Get a free key at <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>.</div>
+    <label for="gvoice">Translation voice</label>
+    <select id="gvoice"><option value="gemini">Gemini's voice (natural, follows the speaker's tone)</option><option value="iphone">iPhone voice (picked below)</option></select>
+  </div>
   <div class="note">Fast mode can't auto-detect: it listens for the language chosen below (German if set to automatic).</div>
   <label for="force">Language</label>
   <select id="force">
@@ -145,7 +153,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.12';
+const VERSION = '0.13';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -157,6 +165,8 @@ const cfg = {
   sens: store.get('sens', '3'),
   force: store.get('force', ''),
   engine: store.get('engine', 'apple'),
+  gkey: store.get('gkey', ''),
+  gvoice: store.get('gvoice', 'gemini'),
   mic: store.get('mic2', 'phone'),
   langs: store.get('langs', 'de,hr,ko').split(',').filter(Boolean),
   gloss: store.get('gloss', 'Rimac: Rimac, Rimca, Rimcu, Rimcem, Rimcom'),
@@ -166,6 +176,9 @@ $('sens').value = cfg.sens; $('force').value = cfg.force;
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (!SpeechRec) { $('engine').querySelector('[value=apple]').disabled = true; cfg.engine = 'whisper'; }
 $('engine').value = cfg.engine;
+$('gkey').value = cfg.gkey; $('gvoice').value = cfg.gvoice;
+const showGemini = () => $('geminiBox').style.display = $('engine').value === 'gemini' ? '' : 'none';
+$('engine').addEventListener('change', showGemini); showGemini();
 for (const c of $('langs').querySelectorAll('input')) c.checked = cfg.langs.includes(c.value);
 if (!navigator.gpu) { $('device').querySelector('[value=webgpu]').disabled = true; if (cfg.device === 'webgpu') cfg.device = 'wasm'; $('device').value = 'wasm'; }
 
@@ -337,6 +350,7 @@ function primeSpeech() {
 }
 async function start() {
   primeSpeech();
+  if (cfg.engine === 'gemini') return startGemini();
   if (cfg.engine === 'apple' && SpeechRec) {
     // Let the priming utterance finish first: starting recognition while speech plays makes iOS abort it.
     $('go').disabled = true; setStatus('Starting…', 'busy');
@@ -364,6 +378,7 @@ async function start() {
   refreshMics();
 }
 function stop() {
+  if (gem) return stopGemini();
   if (rec) return stopApple();
   listening = false;
   try { proc && proc.disconnect(); src && src.disconnect(); } catch {}
@@ -502,8 +517,126 @@ function stopApple() {
   setStatus('Stopped', 'ready');
 }
 
+// ---------- best engine: Gemini Live Translate (cloud) ----------
+const GEMINI_MODEL = 'gemini-3.5-live-translate-preview';
+let gem = null; // { session, ctx, stream, proc, src, playAt, item, closedByUs }
+function b64FromInt16(int16) {
+  const bytes = new Uint8Array(int16.buffer); let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function playPcm24(b64) {
+  if (!gem || cfg.gvoice !== 'gemini' || cfg.speak !== 'on') return;
+  const bin = atob(b64), n = bin.length >> 1, buf = gem.ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
+  const src = gem.ctx.createBufferSource(); src.buffer = buf; src.connect(gem.ctx.destination);
+  const t = Math.max(gem.ctx.currentTime + 0.02, gem.playAt); src.start(t); gem.playAt = t + buf.duration;
+}
+function gemItem() {
+  if (!gem.item) {
+    const id = ++seq, el = document.createElement('div'); el.dataset.id = id;
+    gem.item = { id, el, lang: '', audio: { length: 0 }, original: '', english: '', startedAt: performance.timeOrigin + performance.now() };
+    items.set(id, gem.item);
+  }
+  return gem.item;
+}
+function gemFinish() {
+  const it = gem && gem.item; if (!it) return; gem.item = null;
+  it.done = true; it.latency = Math.max(0, (it.firstOutAt || 0) - (it.lastInAt || it.firstOutAt || 0));
+  if (!it.english.trim() && !it.original.trim()) { it.el.remove(); items.delete(it.id); return; }
+  if (!it.english.trim()) { it.skip = true; }
+  render(it);
+  log(`[#${it.id}] ${it.lang || '?'} gemini\n   orig: ${it.original}\n   en:   ${it.english}`);
+  if (cfg.gvoice === 'iphone' && it.english.trim()) say(it);
+}
+async function startGemini() {
+  if (!cfg.gkey) { setStatus('Add your Gemini API key in ⚙︎ first', 'err'); $('settings').showModal(); return; }
+  let GoogleGenAI, Modality;
+  try { ({ GoogleGenAI, Modality } = await import('https://cdn.jsdelivr.net/npm/@google/genai@3.10.0/+esm')); }
+  catch (e) { log(`[gemini] could not load SDK: ${e.message}`); setStatus('Could not load Gemini — check internet', 'err'); return; }
+  let stream;
+  try { stream = await openMic(); } catch (e) { setStatus('Microphone blocked', 'err'); log(`[mic] ${e.message}`); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC(); await ctx.resume();
+  gem = { ctx, stream, playAt: 0, item: null, closedByUs: false };
+  listening = true; $('go').textContent = 'Stop'; $('go').classList.add('on');
+  setStatus('Connecting to Gemini…', 'busy');
+  log(`[mic] ${stream.getAudioTracks()[0]?.label} @ ${ctx.sampleRate} Hz`);
+  navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {});
+  const ai = new GoogleGenAI({ apiKey: cfg.gkey });
+  const connect = async () => {
+    try {
+      gem.session = await ai.live.connect({
+        model: GEMINI_MODEL,
+        config: { responseModalities: [Modality.AUDIO], inputAudioTranscription: {}, outputAudioTranscription: {},
+                  translationConfig: { targetLanguageCode: 'en', echoTargetLanguage: false } },
+        callbacks: {
+          onopen: () => { if (gem) gem.reconnects = 0; log('[gemini] connected'); setStatus('Listening · Gemini (any language)', 'listen'); },
+          onmessage: m => {
+            const sc = m.serverContent; if (!sc || !gem) return;
+            const now = performance.timeOrigin + performance.now();
+            if (sc.inputTranscription?.text) {
+              const it = gemItem(); it.original += sc.inputTranscription.text; it.lastInAt = now;
+              if (sc.inputTranscription.languageCode) it.lang = sc.inputTranscription.languageCode.slice(0, 2);
+              render(it); setStatus('Hearing speech…', 'speech');
+            }
+            if (sc.outputTranscription?.text) {
+              const it = gemItem(); it.english += sc.outputTranscription.text; it.firstOutAt ||= now; render(it);
+            }
+            for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) playPcm24(p.inlineData.data);
+            if (sc.turnComplete || sc.generationComplete) { gemFinish(); setStatus('Listening · Gemini (any language)', 'listen'); }
+          },
+          onerror: e => log(`[gemini] error ${e.message || e.type || e}`),
+          onclose: e => {
+            log(`[gemini] closed ${e.code || ''} ${e.reason || ''}`);
+            if (gem && !gem.closedByUs && listening) {
+              if (/key|permission|auth|quota|exceed|invalid/i.test(e.reason || '')) { stopGemini(`Gemini: ${e.reason}`); return; }
+              if ((gem.reconnects = (gem.reconnects || 0) + 1) > 5) { stopGemini('Gemini keeps disconnecting — see log'); return; }
+              setStatus('Reconnecting…', 'busy');
+              setTimeout(() => gem && listening && connect(), 800); // sessions can end; reconnect
+            }
+          },
+        },
+      });
+    } catch (e) { log(`[gemini] connect failed ${e.message}`); stopGemini('Gemini connection failed — check key and internet'); }
+  };
+  await connect();
+  if (!gem) return;
+  // Stream the mic as 16 kHz 16-bit PCM in ~100 ms chunks.
+  const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(2048, 1, 1);
+  const r = ctx.sampleRate / 16000; let pend = [], pendLen = 0;
+  proc.onaudioprocess = e => {
+    if (!gem || !gem.session) return;
+    const x = e.inputBuffer.getChannelData(0), n = Math.floor(x.length / r), out = new Int16Array(n);
+    let sq = 0;
+    for (let i = 0; i < n; i++) { const v = x[Math.floor(i * r)]; sq += v * v; out[i] = Math.max(-1, Math.min(1, v)) * 32767; }
+    $('level').style.width = Math.min(100, Math.sqrt(sq / n) * 900) + '%';
+    pend.push(out); pendLen += n;
+    if (pendLen >= 1600) {
+      const all = new Int16Array(pendLen); let o = 0; for (const p of pend) { all.set(p, o); o += p.length; }
+      pend = []; pendLen = 0;
+      try { gem.session.sendRealtimeInput({ audio: { data: b64FromInt16(all), mimeType: 'audio/pcm;rate=16000' } }); } catch {}
+    }
+  };
+  src.connect(proc); proc.connect(ctx.destination);
+  Object.assign(gem, { src, proc });
+}
+function stopGemini(reason) {
+  const g = gem; gem = null; listening = false;
+  if (g) {
+    g.closedByUs = true;
+    try { g.session && g.session.close(); } catch {}
+    try { g.proc && g.proc.disconnect(); g.src && g.src.disconnect(); } catch {}
+    g.stream && g.stream.getTracks().forEach(t => t.stop());
+    try { g.ctx.close(); } catch {}
+  }
+  try { wakeLock && wakeLock.release(); } catch {} wakeLock = null;
+  $('go').textContent = 'Start listening'; $('go').classList.remove('on'); $('level').style.width = '0';
+  if (reason) setStatus(reason, 'err'); else setStatus('Stopped', 'ready');
+}
+
 // ---------- language buttons ----------
 function drawLangBar() {
+  if (cfg.engine === 'gemini') { $('langbar').innerHTML = '<button class="on" disabled>AUTO · any language → English</button>'; return; }
   const opts = cfg.engine === 'apple' ? ['de', 'hr', 'ko'] : ['', 'de', 'hr', 'ko'];
   if (cfg.engine === 'apple' && !cfg.force) cfg.force = 'de';
   $('langbar').innerHTML = opts.map(l => `<button data-l="${l}" class="${cfg.force === l ? 'on' : ''}">${l ? NAMES[l] : 'AUTO'}</button>`).join('');
@@ -528,11 +661,11 @@ $('close').onclick = () => $('settings').close();
 $('settings').addEventListener('close', () => {
   const langs = [...$('langs').querySelectorAll('input:checked')].map(c => c.value);
   const reloadModel = $('model').value !== cfg.model || $('device').value !== cfg.device;
-  const engineChanged = $('engine').value !== cfg.engine || $('force').value !== cfg.force;
+  const engineChanged = $('engine').value !== cfg.engine || $('force').value !== cfg.force || $('gkey').value.trim() !== cfg.gkey;
   const micChanged = $('mic').value !== cfg.mic;
   if ($('gloss').value !== cfg.gloss) { cfg.gloss = $('gloss').value; store.set('gloss', cfg.gloss); sendGlossary(); }
-  Object.assign(cfg, { engine: $('engine').value, model: $('model').value, device: $('device').value, speak: $('speak').value, sens: $('sens').value, force: $('force').value, mic: $('mic').value, langs: langs.length ? langs : ['de'] });
-  for (const k of ['engine', 'model', 'device', 'speak', 'sens', 'force']) store.set(k, cfg[k]);
+  Object.assign(cfg, { gkey: $('gkey').value.trim(), gvoice: $('gvoice').value, engine: $('engine').value, model: $('model').value, device: $('device').value, speak: $('speak').value, sens: $('sens').value, force: $('force').value, mic: $('mic').value, langs: langs.length ? langs : ['de'] });
+  for (const k of ['gkey', 'gvoice', 'engine', 'model', 'device', 'speak', 'sens', 'force']) store.set(k, cfg[k]);
   store.set('mic2', cfg.mic);
   store.set('langs', cfg.langs.join(','));
   if (cfg.speak !== 'on') { speechSynthesis.cancel(); speakQueue = []; }
