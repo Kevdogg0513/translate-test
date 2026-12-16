@@ -141,7 +141,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.10';
+const VERSION = '0.11';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -406,7 +406,7 @@ function endSegment() {
 }
 
 // ---------- fast engine: Apple speech recognition + on-phone translation ----------
-let rec = null, appleItem = null, appleLang = 'de', restarts = 0;
+let rec = null, appleItem = null, appleLang = 'de', restarts = 0, holdTimer = null;
 const LOCALE = { de: 'de-DE', hr: 'hr-HR', ko: 'ko-KR' };
 let holdStream = null;
 async function startApple() {
@@ -427,10 +427,16 @@ async function startApple() {
         appleItem = { id, el, lang: appleLang, audio: { length: 0 }, original: '', english: '' };
         items.set(id, appleItem);
       }
-      appleItem.original = text; appleItem.lastHeard = performance.timeOrigin + performance.now();
+      clearTimeout(holdTimer);
+      appleItem.original = ((appleItem.committed || '') + ' ' + text).trim(); appleItem.lastHeard = performance.timeOrigin + performance.now();
       render(appleItem);
       setStatus('Hearing speech…', 'speech');
-      if (r.isFinal) finishApple();
+      if (r.isFinal) {
+        // Apple ends phrases at tiny pauses; wait briefly and join what follows into one sentence.
+        appleItem.committed = appleItem.original;
+        const ends = /[.!?。？！]$/.test(text);
+        holdTimer = setTimeout(finishApple, ends ? 350 : 800);
+      }
     }
   };
   rec.onstart = () => { restarts = 0; log('[apple] started'); };
@@ -439,7 +445,7 @@ async function startApple() {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { setStatus('Speech recognition not allowed — check Settings › Apps › Safari', 'err'); stopApple(); }
   };
   rec.onend = () => {
-    if (appleItem) finishApple();
+    if (appleItem && !holdTimer) finishApple();
     if (!rec || !listening) return;
     if (++restarts > 8) { log('[apple] keeps stopping — giving up'); setStatus('Recognition keeps stopping — tap Start again', 'err'); stopApple(); return; }
     // iOS ends recognition after pauses or while speech plays; restart, waiting until we're not speaking.
@@ -453,6 +459,7 @@ async function startApple() {
   log(`[apple] listening ${rec.lang}`);
 }
 function finishApple() {
+  clearTimeout(holdTimer); holdTimer = null;
   const it = appleItem; appleItem = null; if (!it || !it.original) return;
   it.endedAt = it.lastHeard; it.sent = performance.now();
   pending++;
