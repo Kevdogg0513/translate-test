@@ -157,7 +157,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.20';
+const VERSION = '0.21';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -585,7 +585,8 @@ function gemFinish() {
   if (!it.english.trim() && !it.original.trim()) { it.el.remove(); items.delete(it.id); return; }
   if (!it.english.trim()) { it.skip = true; }
   render(it);
-  log(`[#${it.id}] ${it.lang || '?'} gemini\n   orig: ${it.original}\n   en:   ${it.english}`);
+  const lag = it.firstInAt && it.firstOutAt ? ((it.firstOutAt - it.firstInAt) / 1000).toFixed(1) + 's' : '?';
+  log(`[#${it.id}] ${it.lang || '?'} gemini · first English ${lag} after first words heard\n   orig: ${it.original}\n   en:   ${it.english}`);
   if (cfg.gvoice === 'iphone' && it.english.trim()) say(it);
 }
 async function startGemini() {
@@ -639,7 +640,7 @@ async function startGemini() {
       clearTimeout(gem.splitTimer);
       gem.splitTimer = setTimeout(() => { if (gem && gem.item) { gemFinish(); setStatus('Listening · Gemini (any language)', 'listen'); } }, 1600);
       if (sc.inputTranscription?.text) {
-        const it = gemItem(); it.original += sc.inputTranscription.text; it.lastInAt = now;
+        const it = gemItem(); it.original += sc.inputTranscription.text; it.lastInAt = now; it.firstInAt ||= now;
         if (sc.inputTranscription.languageCode) it.lang = sc.inputTranscription.languageCode.slice(0, 2);
         render(it); setStatus('Hearing speech…', 'speech');
       }
