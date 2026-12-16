@@ -153,7 +153,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.13';
+const VERSION = '0.14';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -518,7 +518,18 @@ function stopApple() {
 }
 
 // ---------- best engine: Gemini Live Translate (cloud) ----------
-const GEMINI_MODEL = 'gemini-3.5-live-translate-preview';
+// Newest model first; fall back if the account or API doesn't accept it yet.
+const GEMINI_ATTEMPTS = [
+  { model: 'gemini-4-live-translate', instructions: true },
+  { model: 'gemini-4-live-translate', instructions: false },
+  { model: 'gemini-3.5-live-translate-preview', instructions: false },
+];
+function geminiInstructions() {
+  const names = cfg.gloss.split('\n').map(l => l.split(':')[0].trim()).filter(Boolean);
+  return 'You are interpreting for Kevin, an English speaker living in Zagreb, Croatia, who works at Rimac (an electric-vehicle technology company). ' +
+    'Translate everything into natural English. Keep names of people, places and companies exactly as spoken' +
+    (names.length ? `; these names are likely: ${names.join(', ')}.` : '.');
+}
 let gem = null; // { session, ctx, stream, proc, src, playAt, item, closedByUs }
 function b64FromInt16(int16) {
   const bytes = new Uint8Array(int16.buffer); let bin = '';
@@ -563,16 +574,24 @@ async function startGemini() {
   log(`[mic] ${stream.getAudioTracks()[0]?.label} @ ${ctx.sampleRate} Hz`);
   navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {});
   const ai = new GoogleGenAI({ apiKey: cfg.gkey });
+  gem.attempt = 0;
   const connect = async () => {
+    const at = GEMINI_ATTEMPTS[gem.attempt];
+    gem.ready = false;
+    log(`[gemini] connecting ${at.model}${at.instructions ? ' + context' : ''}`);
+    const config = { responseModalities: [Modality.AUDIO], inputAudioTranscription: {}, outputAudioTranscription: {},
+                     translationConfig: { targetLanguageCode: 'en', echoTargetLanguage: false } };
+    if (at.instructions) config.systemInstruction = { parts: [{ text: geminiInstructions() }] };
     try {
       gem.session = await ai.live.connect({
-        model: GEMINI_MODEL,
-        config: { responseModalities: [Modality.AUDIO], inputAudioTranscription: {}, outputAudioTranscription: {},
-                  translationConfig: { targetLanguageCode: 'en', echoTargetLanguage: false } },
+        model: at.model,
+        config,
         callbacks: {
           onopen: () => { if (gem) gem.reconnects = 0; log('[gemini] connected'); setStatus('Listening · Gemini (any language)', 'listen'); },
           onmessage: m => {
+            if (m.setupComplete && gem) { gem.ready = true; log(`[gemini] ready (${at.model})`); }
             const sc = m.serverContent; if (!sc || !gem) return;
+            gem.ready = true;
             const now = performance.timeOrigin + performance.now();
             if (sc.inputTranscription?.text) {
               const it = gemItem(); it.original += sc.inputTranscription.text; it.lastInAt = now;
@@ -589,7 +608,8 @@ async function startGemini() {
           onclose: e => {
             log(`[gemini] closed ${e.code || ''} ${e.reason || ''}`);
             if (gem && !gem.closedByUs && listening) {
-              if (/key|permission|auth|quota|exceed|invalid/i.test(e.reason || '')) { stopGemini(`Gemini: ${e.reason}`); return; }
+              if (/api key|permission|auth|quota|exceed|billing/i.test(e.reason || '')) { stopGemini(`Gemini: ${e.reason}`); return; }
+              if (!gem.ready && gem.attempt < GEMINI_ATTEMPTS.length - 1) { gem.attempt++; setTimeout(() => gem && listening && connect(), 300); return; }
               if ((gem.reconnects = (gem.reconnects || 0) + 1) > 5) { stopGemini('Gemini keeps disconnecting — see log'); return; }
               setStatus('Reconnecting…', 'busy');
               setTimeout(() => gem && listening && connect(), 800); // sessions can end; reconnect
@@ -597,7 +617,11 @@ async function startGemini() {
           },
         },
       });
-    } catch (e) { log(`[gemini] connect failed ${e.message}`); stopGemini('Gemini connection failed — check key and internet'); }
+    } catch (e) {
+      log(`[gemini] connect failed ${e.message}`);
+      if (gem && gem.attempt < GEMINI_ATTEMPTS.length - 1 && !/api key|permission/i.test(e.message)) { gem.attempt++; return connect(); }
+      stopGemini('Gemini connection failed — check key and internet');
+    }
   };
   await connect();
   if (!gem) return;
