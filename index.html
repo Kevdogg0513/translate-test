@@ -141,7 +141,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.9';
+const VERSION = '0.10';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -530,6 +530,20 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 $('ver').textContent = VERSION;
+// Self-update: GitHub caches pages ~10 min, so ask for the latest version number directly and
+// reload under a new address (which bypasses the cache) when it differs.
+async function checkUpdate() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    const { version } = await r.json();
+    if (version && version !== VERSION && !listening) {
+      log(`[update] ${VERSION} → ${version}`); setStatus(`Updating to ${version}…`, 'busy');
+      location.replace(location.pathname + '?v=' + encodeURIComponent(version));
+    }
+  } catch {}
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 $('gloss').value = cfg.gloss;
 drawLangBar();
 function sendGlossary() {
