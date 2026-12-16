@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Local translate test</title>
+<style>
+  :root { --bg:#000; --card:#111418; --line:#2a2f36; --fg:#f2f4f7; --dim:#9aa3af; --accent:#4cc2ff; --ok:#5be38a; --bad:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom); background:var(--bg); color:var(--fg);
+         font:16px/1.4 -apple-system, system-ui, sans-serif; }
+  h1 { font-size:20px; margin:16px 0 4px; }
+  p.sub { color:var(--dim); margin:0 0 14px; font-size:14px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:0 0 14px; }
+  h2 { font-size:15px; margin:0 0 10px; color:var(--accent); letter-spacing:.02em; }
+  label { display:block; font-size:13px; color:var(--dim); margin:10px 0 4px; }
+  select, input[type=text], textarea { width:100%; background:#000; color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:10px; font:inherit; }
+  textarea { min-height:90px; }
+  button { width:100%; margin-top:12px; padding:14px; font:600 16px -apple-system, system-ui, sans-serif; border-radius:12px; border:0; background:var(--accent); color:#00121c; }
+  button.alt { background:#222831; color:var(--fg); border:1px solid var(--line); }
+  button.rec { background:var(--bad); color:#fff; }
+  button:disabled { opacity:.45; }
+  .row { display:flex; gap:10px; } .row > * { flex:1; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:14px; }
+  .kv span:nth-child(odd) { color:var(--dim); }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+  .out { white-space:pre-wrap; background:#000; border:1px solid var(--line); border-radius:10px; padding:10px; margin-top:10px; min-height:44px; font-size:18px; }
+  .stat { font-size:13px; color:var(--dim); margin-top:6px; }
+  progress { width:100%; height:10px; margin-top:10px; }
+  #log { font:12px/1.35 ui-monospace, Menlo, monospace; min-height:140px; }
+</style>
+</head>
+<body>
+<h1>Local translate test</h1>
+<p class="sub">Times speech recognition and translation running entirely on this phone. Nothing is uploaded; model files download once from Hugging Face and are cached.</p>
+
+<section>
+  <h2>1 · This phone</h2>
+  <div class="kv" id="env"></div>
+</section>
+
+<section>
+  <h2>2 · Load speech model</h2>
+  <label for="wsize">Whisper size</label>
+  <select id="wsize">
+    <option value="onnx-community/whisper-tiny">tiny (smallest, fastest, least accurate)</option>
+    <option value="onnx-community/whisper-base" selected>base (start here)</option>
+    <option value="onnx-community/whisper-small">small (best, may be too heavy)</option>
+  </select>
+  <label for="wdev">Runs on</label>
+  <select id="wdev">
+    <option value="wasm" selected>CPU (WASM, safest)</option>
+    <option value="webgpu">GPU (WebGPU, if available)</option>
+  </select>
+  <button id="loadW">Load speech model</button>
+  <progress id="wprog" value="0" max="100" hidden></progress>
+  <div class="stat" id="wstat"></div>
+</section>
+
+<section>
+  <h2>3 · Get some audio</h2>
+  <button id="rec">Record (tap to start / stop)</button>
+  <label for="file">…or pick an audio file</label>
+  <input id="file" type="file" accept="audio/*">
+  <div class="stat" id="astat">No audio yet.</div>
+  <audio id="player" controls style="width:100%;margin-top:10px" hidden></audio>
+</section>
+
+<section>
+  <h2>4 · Recognise</h2>
+  <div class="row">
+    <div><label for="lang">Language</label>
+      <select id="lang"><option value="">auto-detect</option><option value="german">German</option><option value="croatian">Croatian</option><option value="english">English</option></select></div>
+    <div><label for="task">Task</label>
+      <select id="task"><option value="transcribe">Transcribe (original)</option><option value="translate">Translate to English</option></select></div>
+  </div>
+  <button id="run" disabled>Run on audio</button>
+  <div class="out" id="asrOut"></div>
+  <div class="stat" id="asrStat"></div>
+</section>
+
+<section>
+  <h2>5 · Text translation (German to English model)</h2>
+  <label for="mtModel">Model</label>
+  <input type="text" id="mtModel" value="Xenova/opus-mt-de-en" autocapitalize="off" autocorrect="off">
+  <button id="loadMT" class="alt">Load translation model</button>
+  <label for="mtIn">Text to translate</label>
+  <textarea id="mtIn" placeholder="Paste or type German text, or run step 4 first and copy the result"></textarea>
+  <div class="row"><button id="useAsr" class="alt">Use step 4 text</button><button id="runMT" disabled>Translate</button></div>
+  <div class="out" id="mtOut"></div>
+  <div class="stat" id="mtStat"></div>
+</section>
+
+<section>
+  <h2>6 · Speak English into your ears</h2>
+  <button id="speak" class="alt">Speak the last English result</button>
+  <div class="stat" id="ttsStat"></div>
+</section>
+
+<section>
+  <h2>Results log</h2>
+  <textarea id="log" readonly></textarea>
+  <button id="copy" class="alt">Copy log</button>
+</section>
+
+<script type="module">
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+
+const $ = id => document.getElementById(id);
+const logLines = [];
+const log = s => { logLines.push(s); $('log').value = logLines.join('\n'); $('log').scrollTop = 1e9; };
+const fmt = ms => (ms/1000).toFixed(2) + ' s';
+
+// ---------- 1. environment ----------
+const hasGPU = !!navigator.gpu;
+const envRows = [
+  ['WebGPU', hasGPU ? '<b class="ok">available</b>' : '<b class="bad">not available</b>'],
+  ['Cross-origin isolated', self.crossOriginIsolated ? 'yes (multi-thread WASM)' : 'no (single-thread WASM)'],
+  ['CPU threads', navigator.hardwareConcurrency || '?'],
+  ['Voices for speech', '…'],
+  ['Browser', navigator.userAgent.replace(/\(.*?\)/, '').trim().slice(0, 60)],
+];
+$('env').innerHTML = envRows.map(r => `<span>${r[0]}</span><span>${r[1]}</span>`).join('');
+log(`[env] WebGPU=${hasGPU} isolated=${self.crossOriginIsolated} threads=${navigator.hardwareConcurrency}`);
+if (!hasGPU) $('wdev').value = 'wasm';
+env.allowLocalModels = false;
+env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+
+// ---------- 2. load speech model ----------
+let asr = null, asrName = '';
+function makeProgress(bar, stat) {
+  const files = {};
+  return p => {
+    if (p.status === 'progress' && p.total) {
+      files[p.file] = { l: p.loaded, t: p.total };
+      let l = 0, t = 0; for (const f of Object.values(files)) { l += f.l; t += f.t; }
+      bar.hidden = false; bar.value = (100 * l / t);
+      stat.textContent = `Downloading… ${(l/1e6).toFixed(0)} / ${(t/1e6).toFixed(0)} MB`;
+    }
+  };
+}
+$('loadW').onclick = async () => {
+  const id = $('wsize').value, device = $('wdev').value;
+  const dtype = device === 'webgpu'
+    ? { encoder_model: 'fp16', decoder_model_merged: 'q4' }
+    : 'q8';
+  $('loadW').disabled = true; $('wstat').textContent = 'Loading…';
+  const t0 = performance.now();
+  try {
+    asr = await pipeline('automatic-speech-recognition', id, { device, dtype, progress_callback: makeProgress($('wprog'), $('wstat')) });
+    asrName = `${id.split('/')[1]} ${device}`;
+    const dt = performance.now() - t0;
+    $('wstat').innerHTML = `<span class="ok">Loaded ${asrName} in ${fmt(dt)}</span>`;
+    log(`[load] ${asrName} ready in ${fmt(dt)}`);
+    $('wprog').hidden = true; $('run').disabled = !audio;
+  } catch (e) {
+    $('wstat').innerHTML = `<span class="bad">Failed: ${e.message || e}</span>`;
+    log(`[load] FAILED ${id} ${device}: ${e.message || e}`);
+  }
+  $('loadW').disabled = false;
+};
+
+// ---------- 3. audio ----------
+let audio = null, audioInfo = '';
+async function decodeTo16k(buf) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC();
+  const decoded = await ctx.decodeAudioData(buf.slice(0));
+  ctx.close();
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * 16000)), 16000);
+  const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+  const r = await off.startRendering();
+  return r.getChannelData(0);
+}
+async function setAudio(blob, label) {
+  try {
+    audio = await decodeTo16k(await blob.arrayBuffer());
+    audioInfo = `${label}, ${(audio.length/16000).toFixed(1)} s`;
+    $('astat').textContent = 'Audio ready: ' + audioInfo;
+    $('player').src = URL.createObjectURL(blob); $('player').hidden = false;
+    $('run').disabled = !asr;
+    log(`[audio] ${audioInfo}`);
+  } catch (e) {
+    $('astat').innerHTML = `<span class="bad">Could not read audio: ${e.message || e}</span>`;
+    log(`[audio] FAILED ${e.message || e}`);
+  }
+}
+let mr = null, chunks = [], stream = null;
+$('rec').onclick = async () => {
+  if (mr && mr.state === 'recording') { mr.stop(); return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
+  } catch (e) { $('astat').innerHTML = `<span class="bad">Microphone blocked: ${e.message}</span>`; return; }
+  const track = stream.getAudioTracks()[0];
+  const mic = track ? track.label : 'unknown mic';
+  mr = new MediaRecorder(stream); chunks = [];
+  mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+  mr.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    $('rec').textContent = 'Record (tap to start / stop)'; $('rec').classList.remove('rec');
+    await setAudio(new Blob(chunks, { type: mr.mimeType || 'audio/mp4' }), `mic "${mic}"`);
+  };
+  mr.start(); $('rec').textContent = `Recording from "${mic}" — tap to stop`; $('rec').classList.add('rec');
+};
+$('file').onchange = e => { const f = e.target.files[0]; if (f) setAudio(f, `file ${f.name}`); };
+
+// ---------- 4. recognise ----------
+let lastEnglish = '', lastRaw = '';
+$('run').onclick = async () => {
+  if (!asr || !audio) return;
+  $('run').disabled = true; $('asrOut').textContent = '…'; $('asrStat').textContent = 'Running…';
+  const lang = $('lang').value, task = $('task').value;
+  const opts = { chunk_length_s: 30, return_timestamps: false, task };
+  if (lang) opts.language = lang;
+  const t0 = performance.now();
+  try {
+    const out = await asr(audio, opts);
+    const dt = performance.now() - t0, secs = audio.length / 16000, rtf = dt / 1000 / secs;
+    const text = (Array.isArray(out) ? out[0] : out).text.trim();
+    $('asrOut').textContent = text; lastRaw = text;
+    if (task === 'translate' || lang === 'english') lastEnglish = text;
+    const verdict = rtf < 1 ? 'faster than real time' : 'SLOWER than real time';
+    $('asrStat').innerHTML = `${fmt(dt)} for ${secs.toFixed(1)} s of audio — ratio ${rtf.toFixed(2)} (${verdict})`;
+    log(`[asr] ${asrName} lang=${lang||'auto'} task=${task} audio=${secs.toFixed(1)}s time=${fmt(dt)} ratio=${rtf.toFixed(2)}\n      "${text}"`);
+  } catch (e) {
+    $('asrOut').textContent = ''; $('asrStat').innerHTML = `<span class="bad">Failed: ${e.message || e}</span>`;
+    log(`[asr] FAILED ${e.message || e}`);
+  }
+  $('run').disabled = false;
+};
+
+// ---------- 5. text translation ----------
+let mt = null, mtName = '';
+$('loadMT').onclick = async () => {
+  const id = $('mtModel').value.trim(); $('loadMT').disabled = true; $('mtStat').textContent = 'Loading…';
+  const bar = document.createElement('progress'); bar.max = 100; $('mtStat').after(bar);
+  const t0 = performance.now();
+  try {
+    mt = await pipeline('translation', id, { device: 'wasm', dtype: 'q8', progress_callback: makeProgress(bar, $('mtStat')) });
+    mtName = id; const dt = performance.now() - t0;
+    $('mtStat').innerHTML = `<span class="ok">Loaded ${id} in ${fmt(dt)}</span>`; $('runMT').disabled = false;
+    log(`[mt-load] ${id} ready in ${fmt(dt)}`);
+  } catch (e) {
+    $('mtStat').innerHTML = `<span class="bad">Failed: ${e.message || e}</span>`; log(`[mt-load] FAILED ${id}: ${e.message || e}`);
+  }
+  bar.remove(); $('loadMT').disabled = false;
+};
+$('useAsr').onclick = () => { $('mtIn').value = lastRaw; };
+$('runMT').onclick = async () => {
+  const text = $('mtIn').value.trim(); if (!mt || !text) return;
+  $('runMT').disabled = true; $('mtOut').textContent = '…';
+  const t0 = performance.now();
+  try {
+    const out = await mt(text, { max_new_tokens: 256 });
+    const dt = performance.now() - t0, res = out[0].translation_text;
+    $('mtOut').textContent = res; lastEnglish = res;
+    $('mtStat').textContent = `Translated in ${fmt(dt)}`;
+    log(`[mt] ${mtName} ${text.length} chars in ${fmt(dt)}\n     "${text}"\n  -> "${res}"`);
+  } catch (e) { $('mtOut').textContent = ''; $('mtStat').innerHTML = `<span class="bad">Failed: ${e.message || e}</span>`; log(`[mt] FAILED ${e.message || e}`); }
+  $('runMT').disabled = false;
+};
+
+// ---------- 6. speech output ----------
+function refreshVoices() {
+  const v = (speechSynthesis.getVoices() || []);
+  const en = v.filter(x => x.lang.startsWith('en'));
+  const cells = $('env').children; cells[7].textContent = `${v.length} total, ${en.length} English`;
+}
+if ('speechSynthesis' in window) { refreshVoices(); speechSynthesis.onvoiceschanged = refreshVoices; }
+$('speak').onclick = () => {
+  const text = lastEnglish || 'This is a test of the English voice in your AirPods.';
+  const u = new SpeechSynthesisUtterance(text);
+  const en = speechSynthesis.getVoices().filter(v => v.lang.startsWith('en'));
+  const pick = en.find(v => /enhanced|premium/i.test(v.name)) || en.find(v => v.lang === 'en-GB') || en[0];
+  if (pick) u.voice = pick; u.lang = 'en-GB'; u.rate = 1.1;
+  u.onstart = () => { $('ttsStat').textContent = `Speaking with ${pick ? pick.name : 'default voice'}`; };
+  u.onend = () => { log(`[tts] spoke with ${pick ? pick.name : 'default'}`); };
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+};
+
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('log').value); $('copy').textContent = 'Copied'; }
+  catch { $('log').select(); $('log').removeAttribute('readonly'); document.execCommand('copy'); $('copy').textContent = 'Copied'; }
+  setTimeout(() => $('copy').textContent = 'Copy log', 1500);
+};
+</script>
+</body>
+</html>
