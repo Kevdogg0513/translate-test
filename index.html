@@ -134,7 +134,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.5';
+const VERSION = '0.6';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -294,7 +294,13 @@ function primeSpeech() {
 }
 async function start() {
   primeSpeech();
-  if (cfg.engine === 'apple' && SpeechRec) return startApple();
+  if (cfg.engine === 'apple' && SpeechRec) {
+    // Let the priming utterance finish first: starting recognition while speech plays makes iOS abort it.
+    $('go').disabled = true; setStatus('Starting…', 'busy');
+    await new Promise(r => setTimeout(r, 900));
+    $('go').disabled = false;
+    return startApple();
+  }
   const constraints = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, ...(cfg.mic ? { deviceId: { exact: cfg.mic } } : {}) } };
   try { stream = await navigator.mediaDevices.getUserMedia(constraints); }
   catch (e) {
@@ -375,7 +381,7 @@ function endSegment() {
 }
 
 // ---------- fast engine: Apple speech recognition + on-phone translation ----------
-let rec = null, appleItem = null, appleLang = 'de';
+let rec = null, appleItem = null, appleLang = 'de', restarts = 0;
 const LOCALE = { de: 'de-DE', hr: 'hr-HR', ko: 'ko-KR' };
 function startApple() {
   appleLang = cfg.force || 'de';
@@ -396,8 +402,19 @@ function startApple() {
       if (r.isFinal) finishApple();
     }
   };
-  rec.onerror = e => { log(`[apple] error ${e.error}`); if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { setStatus('Speech recognition not allowed — check Settings › Safari', 'err'); stopApple(); } };
-  rec.onend = () => { if (appleItem) finishApple(); if (rec && listening) { try { rec.start(); } catch {} } };
+  rec.onstart = () => { restarts = 0; log('[apple] started'); };
+  rec.onerror = e => {
+    log(`[apple] error ${e.error}`);
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { setStatus('Speech recognition not allowed — check Settings › Apps › Safari', 'err'); stopApple(); }
+  };
+  rec.onend = () => {
+    if (appleItem) finishApple();
+    if (!rec || !listening) return;
+    if (++restarts > 8) { log('[apple] keeps stopping — giving up'); setStatus('Recognition keeps stopping — tap Start again', 'err'); stopApple(); return; }
+    // iOS ends recognition after pauses or while speech plays; restart, waiting until we're not speaking.
+    const again = () => { if (!rec || !listening) return; if (speechSynthesis.speaking) return setTimeout(again, 300); try { rec.start(); log('[apple] restarted'); } catch (err) { log(`[apple] restart failed ${err.message}`); } };
+    setTimeout(again, 250);
+  };
   try { rec.start(); } catch (e) { log(`[apple] start failed ${e.message}`); }
   listening = true; $('go').textContent = 'Stop'; $('go').classList.add('on');
   setStatus(`Listening (fast, ${NAMES[appleLang]})`, 'listen');
