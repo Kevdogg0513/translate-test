@@ -112,7 +112,7 @@
     <option value="webgpu">GPU (WebGPU)</option>
   </select>
   <label for="mic">Microphone</label>
-  <select id="mic"><option value="">Phone default</option></select>
+  <select id="mic"><option value="phone">iPhone microphone</option><option value="">Whatever iOS picks (AirPods if connected)</option></select>
   <label for="speak">Spoken output</label>
   <select id="speak">
     <option value="on">Speak translations</option>
@@ -134,7 +134,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.7';
+const VERSION = '0.8';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -146,7 +146,7 @@ const cfg = {
   sens: store.get('sens', '3'),
   force: store.get('force', ''),
   engine: store.get('engine', 'apple'),
-  mic: store.get('mic', ''),
+  mic: store.get('mic2', 'phone'),
   langs: store.get('langs', 'de,hr,ko').split(',').filter(Boolean),
 };
 $('model').value = cfg.model; $('device').value = cfg.device; $('speak').value = cfg.speak;
@@ -282,6 +282,24 @@ function nextSay() {
   speechSynthesis.speak(u);
 }
 
+// ---------- microphone choice ----------
+// Device ids differ per site and only get labels after permission, so 'phone' is resolved by label each time.
+async function openMic() {
+  const base = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
+  let want = cfg.mic;
+  let s = await navigator.mediaDevices.getUserMedia({ audio: want && want !== 'phone' ? { ...base, deviceId: { exact: want } } : base });
+  if (want === 'phone') {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+    const phone = devs.find(d => /iphone|built-in|internal/i.test(d.label)) || null;
+    const cur = s.getAudioTracks()[0]?.label || '';
+    if (phone && !/iphone|built-in|internal/i.test(cur)) {
+      s.getTracks().forEach(t => t.stop());
+      s = await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: phone.deviceId } } });
+    }
+  }
+  return s;
+}
+
 // ---------- microphone + speech detection ----------
 let listening = false, ctx = null, stream = null, proc = null, src = null, wakeLock = null;
 let seq = 0;
@@ -301,10 +319,9 @@ async function start() {
     $('go').disabled = false;
     return startApple();
   }
-  const constraints = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, ...(cfg.mic ? { deviceId: { exact: cfg.mic } } : {}) } };
-  try { stream = await navigator.mediaDevices.getUserMedia(constraints); }
+  try { stream = await openMic(); }
   catch (e) {
-    if (cfg.mic) { cfg.mic = ''; store.set('mic', ''); return start(); }
+    if (cfg.mic && cfg.mic !== 'phone') { cfg.mic = 'phone'; store.set('mic2', 'phone'); return start(); }
     setStatus('Microphone blocked — allow it in Safari settings', 'err'); log(`[mic] ${e.message}`); return;
   }
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -383,8 +400,14 @@ function endSegment() {
 // ---------- fast engine: Apple speech recognition + on-phone translation ----------
 let rec = null, appleItem = null, appleLang = 'de', restarts = 0;
 const LOCALE = { de: 'de-DE', hr: 'hr-HR', ko: 'ko-KR' };
-function startApple() {
+let holdStream = null;
+async function startApple() {
   appleLang = cfg.force || 'de';
+  // Apple recognition can't choose a mic; holding the iPhone mic open may keep iOS's input on it.
+  if (cfg.mic === 'phone') {
+    try { holdStream = await openMic(); log(`[mic] holding ${holdStream.getAudioTracks()[0]?.label}`); }
+    catch (e) { log(`[mic] could not hold phone mic: ${e.message}`); }
+  }
   rec = new SpeechRec();
   rec.lang = LOCALE[appleLang]; rec.continuous = true; rec.interimResults = true;
   rec.onresult = e => {
@@ -440,6 +463,7 @@ function onMT(m) {
 }
 function stopApple() {
   listening = false; const r = rec; rec = null;
+  holdStream && holdStream.getTracks().forEach(t => t.stop()); holdStream = null;
   try { r.stop(); } catch {}
   try { wakeLock && wakeLock.release(); } catch {} wakeLock = null;
   $('go').textContent = 'Start listening'; $('go').classList.remove('on');
@@ -450,7 +474,7 @@ function stopApple() {
 async function refreshMics() {
   try {
     const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
-    $('mic').innerHTML = '<option value="">Phone default</option>' + devs.map(d => `<option value="${d.deviceId}">${esc(d.label || 'Microphone')}</option>`).join('');
+    $('mic').innerHTML = '<option value="phone">iPhone microphone</option><option value="">Whatever iOS picks (AirPods if connected)</option>' + devs.filter(d => !/iphone|built-in|internal/i.test(d.label)).map(d => `<option value="${d.deviceId}">${esc(d.label || 'Microphone')}</option>`).join('');
     $('mic').value = cfg.mic;
   } catch {}
 }
@@ -462,7 +486,8 @@ $('settings').addEventListener('close', () => {
   const engineChanged = $('engine').value !== cfg.engine || $('force').value !== cfg.force;
   const micChanged = $('mic').value !== cfg.mic;
   Object.assign(cfg, { engine: $('engine').value, model: $('model').value, device: $('device').value, speak: $('speak').value, sens: $('sens').value, force: $('force').value, mic: $('mic').value, langs: langs.length ? langs : ['de'] });
-  for (const k of ['engine', 'model', 'device', 'speak', 'sens', 'force', 'mic']) store.set(k, cfg[k]);
+  for (const k of ['engine', 'model', 'device', 'speak', 'sens', 'force']) store.set(k, cfg[k]);
+  store.set('mic2', cfg.mic);
   store.set('langs', cfg.langs.join(','));
   if (cfg.speak !== 'on') { speechSynthesis.cancel(); speakQueue = []; }
   if (reloadModel) loadModel();
