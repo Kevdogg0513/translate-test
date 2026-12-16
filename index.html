@@ -122,6 +122,10 @@
     <option value="on">Speak translations</option>
     <option value="off">Captions only</option>
   </select>
+  <label for="voice">Voice</label>
+  <select id="voice"></select>
+  <div class="btns" style="margin-top:8px"><button id="testVoice">Play sample</button></div>
+  <div class="note">Better voices: iPhone Settings › Accessibility › Spoken Content › Voices › English — download a “Premium” or “Enhanced” voice (e.g. Ava, Zoe, Serena), then pick it here.</div>
   <label for="sens">Speech sensitivity</label>
   <select id="sens">
     <option value="2.2">High (quiet rooms, distant speaker)</option>
@@ -141,7 +145,7 @@
 const $ = id => document.getElementById(id);
 const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
 const SR = 16000;
-const VERSION = '0.11';
+const VERSION = '0.12';
 
 // ---------- settings (only remembered on this phone) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -269,9 +273,22 @@ function layout() {
 
 // ---------- speech output with catch-up ----------
 let speakQueue = [], speaking = false, voice = null;
+// Natural-sounding female voices first; Premium/Enhanced versions sound far better than the defaults.
+const VOICE_PREF = ['Ava', 'Zoe', 'Serena', 'Allison', 'Samantha', 'Karen', 'Moira', 'Tessa', 'Susan', 'Kate', 'Fiona', 'Martha'];
+function voiceScore(v) {
+  let sc = 0;
+  if (/premium/i.test(v.name)) sc += 200; else if (/enhanced/i.test(v.name)) sc += 100;
+  const i = VOICE_PREF.findIndex(n => v.name.startsWith(n));
+  if (i >= 0) sc += 50 - i;
+  if (v.lang === 'en-US' || v.lang === 'en-GB') sc += 5;
+  return sc;
+}
 function pickVoice() {
-  const v = speechSynthesis.getVoices().filter(x => x.lang.startsWith('en'));
-  voice = v.find(x => /premium|enhanced/i.test(x.name)) || v.find(x => x.lang === 'en-GB') || v[0] || null;
+  const v = speechSynthesis.getVoices().filter(x => x.lang.startsWith('en')).sort((a, b) => voiceScore(b) - voiceScore(a));
+  const saved = store.get('voice', '');
+  voice = v.find(x => x.voiceURI === saved) || v[0] || null;
+  $('voice').innerHTML = v.map(x => `<option value="${esc(x.voiceURI)}">${esc(x.name)} (${x.lang})</option>`).join('');
+  if (voice) $('voice').value = voice.voiceURI;
 }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 function say(it) {
@@ -523,6 +540,12 @@ $('settings').addEventListener('close', () => {
   if (reloadModel) loadModel();
   if ((micChanged || engineChanged) && listening) { stop(); setTimeout(start, 300); }
 });
+$('voice').onchange = () => { store.set('voice', $('voice').value); pickVoice(); };
+$('testVoice').onclick = () => {
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance('Hi Kevin. This is how your translations will sound.');
+  if (voice) { u.voice = voice; u.lang = voice.lang; } speechSynthesis.speak(u);
+};
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('log').value); } catch { $('log').removeAttribute('readonly'); $('log').select(); document.execCommand('copy'); $('log').setAttribute('readonly', ''); }
   $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy log', 1500);
