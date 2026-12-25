@@ -141,7 +141,7 @@
 
     <section>
       <div class="row"><label for="check">Double-check every sentence</label><input id="check" type="checkbox" switch></div>
-      <p class="note">Listens to each sentence a second time as a whole and corrects the text.</p>
+      <p class="note">Off is better: in a real conversation it replaced right translations with wrong ones.</p>
     </section>
 
     <section>
@@ -170,7 +170,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.0';
+const VERSION = '1.0.1';
 const SR = 16000;                                   // Google wants 16 kHz mono PCM
 const HOST = 'generativelanguage.googleapis.com';
 const API = `https://${HOST}/v1beta/models/`;
@@ -206,7 +206,7 @@ const cfg = {
   topic: store.get('topic', ''),
   // Earlier versions kept "Name: other, forms"; only the name itself is useful now.
   names: store.get('names', store.get('gloss', '').split('\n').map(l => l.split(':')[0].trim()).filter(Boolean).join('\n')),
-  check: store.get('check', 'on'),
+  check: store.get('check2', 'off'),                                                   // a real conversation showed that it made things worse
   speak: store.get('speak', 'on'),
   voice: store.get('voice2', 'female'),
   mic: store.get('mic3', 'phone'),
@@ -1266,7 +1266,7 @@ $('settings').addEventListener('close', () => {
   const next = { topic: $('topic').value.trim(), names: $('names').value.trim(), check: $('check').checked ? 'on' : 'off', speak: $('speak').checked ? 'on' : 'off', voice: $('voice').value, mic: $('mic').value };
   const changed = k => next[k] !== cfg[k], reconnect = ['topic', 'names', 'voice'].some(changed), remic = changed('mic') || changed('speak');
   Object.assign(cfg, next);
-  store.set('topic', cfg.topic); store.set('names', cfg.names); store.set('check', cfg.check); store.set('speak', cfg.speak); store.set('voice2', cfg.voice); store.set('mic3', cfg.mic);
+  store.set('topic', cfg.topic); store.set('names', cfg.names); store.set('check2', cfg.check); store.set('speak', cfg.speak); store.set('voice2', cfg.voice); store.set('mic3', cfg.mic);
   if (cfg.speak !== 'on') player.stop();
   if (reconnect) { profileAt = 0; if (ses && phase === 'on') { ses.live.renewed = -1e9; ses.live.renew('settings changed'); } }
   if (remic && ses && phase === 'on') mic.reopen('settings changed');
