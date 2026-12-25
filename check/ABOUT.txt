@@ -1,0 +1,2 @@
+The three recordings in this folder come from FLEURS (https://huggingface.co/datasets/google/fleurs) by Google,
+licensed CC BY 4.0. They were trimmed and brought to the same volume.

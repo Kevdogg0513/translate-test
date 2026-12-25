@@ -4,796 +4,1371 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Translate">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
 <title>Translate</title>
-<meta name="claude:search" content="A dark, phone-first live translator that listens continuously, detects German, Croatian or Korean speech and speaks English translations into earbuds, with large captions. Runs speech recognition and translation on the device.">
 <style>
-  :root { --bg:#000; --card:#0e1114; --line:#23282f; --fg:#f5f7fa; --dim:#8b95a3; --accent:#4cc2ff; --ok:#5be38a; --warn:#ffcc4d; --bad:#ff6b6b; }
+  :root {
+    --bg:#000; --panel:#0d1013; --field:#15191e; --line:#262c34;
+    --fg:#fff; --mid:#b4bdc9; --dim:#7d8794;
+    --blue:#4cc2ff; --green:#5be38a; --amber:#ffcc4d; --red:#ff7a70;
+    --font:-apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html, body { height:100%; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.4 -apple-system, system-ui, sans-serif;
-         display:flex; flex-direction:column;
-         padding:calc(env(safe-area-inset-top) + 8px) 16px calc(env(safe-area-inset-bottom) + 12px); }
-  header { display:flex; align-items:center; gap:10px; min-height:36px; }
-  #dot { width:12px; height:12px; border-radius:50%; background:#444; flex:none; transition:background .2s; }
-  #dot.ready { background:var(--ok); } #dot.listen { background:var(--ok); box-shadow:0 0 0 0 rgba(91,227,138,.6); animation:pulse 1.6s infinite; }
-  #dot.speech { background:var(--warn); } #dot.busy { background:var(--accent); } #dot.err { background:var(--bad); }
-  @keyframes pulse { 70% { box-shadow:0 0 0 10px rgba(91,227,138,0); } 100% { box-shadow:0 0 0 0 rgba(91,227,138,0); } }
-  #status { color:var(--dim); font-size:14px; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #gear { background:none; border:1px solid var(--line); color:var(--fg); border-radius:10px; padding:6px 10px; font-size:15px; }
-  #bar { height:3px; background:var(--accent); width:0; transition:width .2s; margin-top:6px; border-radius:2px; }
+  html, body { height:100%; margin:0; background:var(--bg); }
+  body { color:var(--fg); font:16px/1.4 var(--font); display:flex; flex-direction:column; height:100dvh; overflow:hidden;
+         -webkit-text-size-adjust:100%; touch-action:manipulation;
+         padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  button, input, select, textarea { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  [hidden] { display:none !important; }
 
-  main { flex:1; display:flex; flex-direction:column; justify-content:flex-end; overflow:hidden; padding:12px 0; }
-  #history { overflow-y:auto; display:flex; flex-direction:column; gap:14px; padding-bottom:8px; }
-  .item { opacity:.45; }
-  .item .en { font-size:19px; line-height:1.3; }
-  .item .orig { font-size:14px; color:var(--dim); margin-top:3px; }
-  .item .meta { font-size:11px; color:#5d6672; margin-top:2px; }
-  #current { min-height:38vh; display:flex; flex-direction:column; justify-content:flex-end; border-top:1px solid var(--line); padding-top:14px; }
-  #current .en { font-size:34px; line-height:1.18; font-weight:600; letter-spacing:-.01em; }
-  #current .orig { font-size:17px; color:var(--dim); margin-top:10px; }
-  #current .meta { font-size:12px; color:#5d6672; margin-top:8px; }
-  #current .placeholder { color:#3d444d; font-size:22px; }
-  .lang { display:inline-block; font-size:11px; font-weight:700; padding:1px 6px; border-radius:6px; background:#1b2129; color:var(--dim); margin-right:6px; vertical-align:2px; }
-  .skip .en { color:var(--dim); font-weight:400; }
+  header { display:flex; align-items:center; gap:10px; padding:10px 18px 8px; }
+  #dot { width:10px; height:10px; border-radius:50%; background:#4a525c; flex:none; }
+  #dot.ok { background:var(--green); } #dot.busy { background:var(--blue); } #dot.warn { background:var(--amber); } #dot.bad { background:var(--red); }
+  #dot.hear { background:var(--green); animation:hear 1.4s ease-out infinite; }
+  @keyframes hear { 0% { box-shadow:0 0 0 0 rgba(91,227,138,.55); } 100% { box-shadow:0 0 0 11px rgba(91,227,138,0); } }
+  #status { flex:1; font-size:15px; color:var(--mid); min-width:0; }
+  #gear { background:none; border:0; width:44px; height:44px; margin:-4px -10px -4px 0; display:grid; place-items:center; color:var(--mid); }
 
-  #langbar { display:flex; gap:8px; margin-bottom:10px; }
-  #langbar button { flex:1; padding:12px 0; border-radius:12px; border:1px solid var(--line); background:#0e1114; color:var(--dim); font:700 17px -apple-system, system-ui, sans-serif; }
-  #langbar button.on { background:#fff; color:#000; border-color:#fff; }
-  #meter { height:6px; background:#111; border-radius:3px; overflow:hidden; margin-bottom:10px; }
-  #level { height:100%; width:0; background:var(--ok); transition:width .08s; }
-  #go { width:100%; padding:18px; border:0; border-radius:16px; font:700 19px -apple-system, system-ui, sans-serif; background:var(--accent); color:#00121c; }
-  #go.on { background:#1d232b; color:var(--fg); border:1px solid var(--line); }
-  #go:disabled { opacity:.4; }
+  #view { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; padding:8px 18px 14px; position:relative; }
+  #lines { margin-top:auto; }
+  .ln { margin-top:16px; }
+  .en { font-size:20px; line-height:1.34; color:var(--mid); overflow-wrap:anywhere; }
+  .or { font-size:14px; line-height:1.4; color:var(--dim); margin-top:3px; overflow-wrap:anywhere; }
+  .or b { font-size:11px; font-weight:700; letter-spacing:.04em; color:var(--dim); border:1px solid var(--line); border-radius:5px; padding:0 5px; margin-right:7px; }
+  .ln.now { margin-top:24px; }
+  .ln.now .en { font-size:31px; line-height:1.2; font-weight:600; letter-spacing:-.012em; color:var(--fg); }
+  .ln.now .or { font-size:17px; margin-top:9px; color:#98a3b1; }
+  .ln .en:empty::before { content:"…"; color:var(--dim); }
+  .hint { margin:auto 0; color:var(--mid); font-size:22px; line-height:1.35; }
+  .hint small { display:block; margin-top:12px; font-size:15px; color:var(--dim); line-height:1.45; }
+  #latest { position:sticky; bottom:0; align-self:center; border:1px solid var(--line); background:#1a1f25; border-radius:999px; padding:9px 16px; font-size:14px; }
 
-  dialog { background:#0b0e11; color:var(--fg); border:1px solid var(--line); border-radius:16px; width:min(94vw, 520px); max-height:86vh; padding:16px; }
-  dialog::backdrop { background:rgba(0,0,0,.7); }
-  dialog h3 { margin:4px 0 12px; font-size:17px; }
-  dialog label { display:block; font-size:13px; color:var(--dim); margin:12px 0 4px; }
-  dialog select { width:100%; background:#000; color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:10px; font:inherit; }
-  .checks { display:flex; flex-wrap:wrap; gap:8px; }
-  .checks label { margin:0; display:flex; align-items:center; gap:6px; background:#000; border:1px solid var(--line); border-radius:10px; padding:8px 10px; color:var(--fg); font-size:15px; }
-  #log { width:100%; height:180px; background:#000; color:#9aa3af; border:1px solid var(--line); border-radius:10px; font:11px/1.35 ui-monospace, Menlo, monospace; padding:8px; margin-top:6px; }
-  .btns { display:flex; gap:8px; margin-top:12px; }
-  .btns button { flex:1; padding:12px; border-radius:12px; border:1px solid var(--line); background:#1d232b; color:var(--fg); font:600 15px -apple-system, system-ui, sans-serif; }
-  .btns button.primary { background:var(--accent); color:#00121c; border:0; }
-  .note { font-size:12px; color:var(--dim); margin-top:8px; }
-  a { color:var(--accent); }
+  footer { padding:8px 18px 12px; }
+  #go { position:relative; overflow:hidden; width:100%; height:62px; border:0; border-radius:18px; background:var(--blue); color:#00131d; font-size:19px; font-weight:700; }
+  #go span { position:relative; }
+  #go i { position:absolute; inset:0; background:#2c4a39; transform-origin:left; transform:scaleX(var(--lvl, 0)); transition:transform .1s linear; }
+  #go.on { background:#191e24; color:var(--fg); }
+  #go:not(.on) i { display:none; }
+  #go:disabled { opacity:.55; }
+
+  .card h2 { font-size:24px; line-height:1.25; margin:0 0 6px; letter-spacing:-.01em; }
+  .card { margin:auto 0; }
+  .card p { color:var(--mid); margin:0 0 14px; }
+  .card ol { margin:0 0 16px; padding-left:22px; color:var(--mid); } .card li { margin:6px 0; }
+
+  dialog { border:0; padding:0; margin:auto auto 0; width:min(100vw, 560px); max-width:100vw; max-height:93dvh; background:var(--panel); color:var(--fg); border-radius:22px 22px 0 0; }
+  dialog::backdrop { background:rgba(0,0,0,.66); }
+  .sheet { padding:0 18px calc(env(safe-area-inset-bottom) + 24px); }
+  .bar { position:sticky; top:0; z-index:1; background:var(--panel); display:flex; align-items:center; justify-content:space-between; padding:14px 0 10px; }
+  .bar h2 { font-size:20px; margin:0; outline:none; }
+  .done { background:none; border:0; color:var(--blue); font-weight:600; font-size:17px; padding:10px 0 10px 18px; }
+  .sheet section { border-top:1px solid var(--line); padding:16px 0 18px; }
+  .sheet h3 { font-size:16px; margin:0 0 4px; }
+  .note { font-size:14px; color:var(--dim); margin:6px 0 0; line-height:1.42; }
+  .field { width:100%; background:var(--field); border:1px solid var(--line); border-radius:12px; padding:12px; font-size:16px; margin-top:8px; }
+  textarea.field { min-height:92px; resize:vertical; display:block; }
+  .field:focus-visible, button:focus-visible, a:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+  .row + .row { margin-top:14px; }
+  .row label { flex:1; }
+  .row select { background:var(--field); border:1px solid var(--line); border-radius:10px; padding:9px 10px; font-size:16px; max-width:58%; }
+  .row input[type=checkbox] { width:24px; height:24px; accent-color:var(--green); }
+  .row input[type=checkbox][switch] { width:auto; height:auto; }
+  .btn { width:100%; margin-top:10px; padding:13px; border-radius:12px; border:1px solid var(--line); background:#1a1f25; font-weight:600; }
+  .btn.main { background:var(--blue); color:#00131d; border:0; }
+  .btn:disabled { opacity:.5; }
+  .say { margin-top:10px; font-size:15px; line-height:1.42; } .say.good { color:var(--green); } .say.bad { color:var(--red); }
+  .res { margin-top:12px; border:1px solid var(--line); border-radius:12px; padding:12px; font-size:15px; line-height:1.4; }
+  .res b { display:block; margin-bottom:4px; } .res div { color:var(--mid); margin-top:4px; } .res em { font-style:normal; color:var(--dim); }
+  a { color:var(--blue); }
+  @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
 <header>
   <div id="dot"></div>
-  <div id="status">Starting…</div>
-  <button id="gear" aria-label="Settings">⚙︎</button>
+  <div id="status" role="status">Starting…</div>
+  <button id="gear" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
 </header>
-<div id="bar"></div>
 
-<main>
-  <div id="history"></div>
-  <div id="current"><div class="placeholder">Tap Start, then let people talk. Translations play in your AirPods.</div></div>
+<main id="view">
+  <div id="setup" class="card" hidden>
+    <h2>One thing before you start</h2>
+    <p>Google’s live translator does the listening, so the sound goes to Google while the app is on. It needs a free key from your Google account.</p>
+    <ol>
+      <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and copy your key.</li>
+      <li>Paste it here. It is stored on this phone only.</li>
+    </ol>
+    <input id="key1" class="field" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste your Google key" aria-label="Google key">
+    <button id="save1" class="btn main">Save and test</button>
+    <div id="say1" class="say" role="status"></div>
+  </div>
+  <div id="hint" class="hint" hidden>Tap Start and point the phone at whoever is talking.
+    <small>German, Croatian, Korean and about 70 other languages are recognised by themselves. English is left alone.</small></div>
+  <div id="lines" aria-live="polite"></div>
+  <button id="latest" hidden>Latest ↓</button>
 </main>
 
-<div id="langbar"></div>
-<div id="meter"><div id="level"></div></div>
-<button id="go" disabled>Loading…</button>
+<footer><button id="go"><i></i><span id="goText">Start listening</span></button></footer>
 
-<dialog id="settings">
-  <h3>Settings</h3>
-  <label>Languages to listen for</label>
-  <div class="checks" id="langs">
-    <label><input type="checkbox" value="de" checked> German</label>
-    <label><input type="checkbox" value="hr" checked> Croatian</label>
-    <label><input type="checkbox" value="ko" checked> Korean</label>
+<dialog id="settings" aria-label="Settings">
+  <div class="sheet">
+    <div class="bar"><h2 tabindex="-1" autofocus>Settings</h2><button class="done" id="done">Done</button></div>
+
+    <section>
+      <h3>Google key</h3>
+      <input id="key2" class="field" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste your Google key" aria-label="Google key">
+      <button id="save2" class="btn">Save and test</button>
+      <div id="say2" class="say" role="status"></div>
+      <p class="note">Stored on this phone only. Copy or replace it at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</p>
+    </section>
+
+    <section>
+      <h3>What’s it about?</h3>
+      <input id="topic" class="field" type="text" autocomplete="off" placeholder="e.g. at the doctor, flat viewing, football" aria-label="Topic">
+      <textarea id="names" class="field" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Names, places and terms that may come up, one per line" aria-label="Names and terms"></textarea>
+      <p class="note">Both optional. They help with names and words that are easy to mishear.</p>
+    </section>
+
+    <section>
+      <div class="row"><label for="check">Double-check every sentence</label><input id="check" type="checkbox" switch></div>
+      <p class="note">Listens to each sentence a second time as a whole and corrects the text.</p>
+    </section>
+
+    <section>
+      <div class="row"><label for="speak">Speak the translation</label><input id="speak" type="checkbox" switch></div>
+      <div class="row"><label for="voice">Voice</label><select id="voice"><option value="female">Female</option><option value="same">Like the speaker</option></select></div>
+      <div class="row"><label for="mic">Microphone</label><select id="mic"><option value="phone">iPhone</option><option value="headset">AirPods</option><option value="auto">Automatic</option></select></div>
+      <p class="note">The iPhone’s microphone hears other people best. AirPods are built to pick up you.</p>
+    </section>
+
+    <section>
+      <h3>Test</h3>
+      <button id="test" class="btn">Test with real recordings</button>
+      <p class="note">Plays a German, a Croatian and a Korean recording straight into the translator, without the microphone. Takes about 40 seconds.</p>
+      <div id="results"></div>
+      <button id="hear" class="btn">Play back the last 10 seconds</button>
+      <p class="note">Exactly what the translator heard from your microphone.</p>
+      <div id="sayHear" class="say" role="status"></div>
+    </section>
+
+    <section>
+      <button id="copy" class="btn">Copy log</button>
+      <p class="note">Conversations and the log disappear when you close the app. Test recordings: FLEURS by Google, CC BY 4.0. Version <span id="ver"></span></p>
+    </section>
   </div>
-  <div class="note">English is always recognised and skipped (shown greyed, not spoken).</div>
-  <label for="engine">Speech recognition</label>
-  <select id="engine">
-    <option value="gemini">Best — Gemini Live Translate (cloud, auto language)</option>
-    <option value="apple">Fast — Apple (audio goes to Apple, translation stays on phone)</option>
-    <option value="whisper">Private — Whisper on this phone (slower)</option>
-  </select>
-  <div id="geminiBox">
-    <label for="gkey">Gemini API key</label>
-    <input id="gkey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste key from aistudio.google.com/apikey" style="width:100%;background:#000;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit">
-    <div class="btns" style="margin-top:8px"><button id="testKey">Test key</button></div>
-    <div class="note" id="keyResult"></div>
-    <div class="note">Stored only on this phone. Get a free key at <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>.</div>
-    <label for="gctx">Context hints</label>
-    <select id="gctx"><option value="on">Tell Gemini about me (Zagreb, Rimac, glossary names)</option><option value="off">No hints — plain translation</option></select>
-    <label for="gvoice">Translation voice</label>
-    <select id="gvoice"><option value="gemini">Gemini's voice (natural, follows the speaker's tone)</option><option value="iphone">iPhone voice (picked below)</option></select>
-  </div>
-  <div class="note">Fast mode can't auto-detect: it listens for the language chosen below (German if set to automatic).</div>
-  <label for="force">Language</label>
-  <select id="force">
-    <option value="">Detect automatically</option>
-    <option value="de">Always German</option>
-    <option value="hr">Always Croatian</option>
-    <option value="ko">Always Korean</option>
-  </select>
-  <label for="model">Speech model</label>
-  <select id="model">
-    <option value="onnx-community/whisper-tiny">Tiny — fastest, weakest</option>
-    <option value="onnx-community/whisper-base">Base — balanced</option>
-    <option value="onnx-community/whisper-small">Small — most accurate, heavy</option>
-  </select>
-  <label for="device">Runs on</label>
-  <select id="device">
-    <option value="wasm">CPU</option>
-    <option value="webgpu">GPU (WebGPU)</option>
-  </select>
-  <label for="mic">Microphone</label>
-  <select id="mic"><option value="phone">iPhone microphone</option><option value="">Whatever iOS picks (AirPods if connected)</option></select>
-  <label for="speak">Spoken output</label>
-  <select id="speak">
-    <option value="on">Speak translations</option>
-    <option value="off">Captions only</option>
-  </select>
-  <label for="voice">Voice</label>
-  <select id="voice"></select>
-  <div class="btns" style="margin-top:8px"><button id="testVoice">Play sample</button></div>
-  <div class="note">Better voices: iPhone Settings › Accessibility › Spoken Content › Voices › English — download a “Premium” or “Enhanced” voice (e.g. Ava, Zoe, Serena), then pick it here.</div>
-  <label for="sens">Speech sensitivity</label>
-  <select id="sens">
-    <option value="2.2">High (quiet rooms, distant speaker)</option>
-    <option value="3" selected>Normal</option>
-    <option value="4.5">Low (noisy places)</option>
-  </select>
-  <label for="gloss">Glossary — one per line: <i>English output: forms you might hear</i></label>
-  <textarea id="gloss" style="width:100%;height:110px;background:#000;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px;font:14px/1.4 -apple-system,system-ui,sans-serif" placeholder="Rimac: Rimac, Rimca, Rimcu, Rimcem"></textarea>
-  <div class="note">Names and terms here are kept exactly as you write them in the English. Include the different word endings you might hear (Croatian and German change them).</div>
-  <label>Log</label>
-  <textarea id="log" readonly></textarea>
-  <div class="btns"><button id="copy">Copy log</button><button id="close" class="primary">Done</button></div>
-  <div class="note">Changing model or “Runs on” reloads the speech model. Everything runs on this phone; nothing is saved. Version <span id="ver"></span>. <a href="test.html">Old test page</a></div>
 </dialog>
 
 <script>
+'use strict';
+const VERSION = '1.0';
+const SR = 16000;                                   // Google wants 16 kHz mono PCM
+const HOST = 'generativelanguage.googleapis.com';
+const API = `https://${HOST}/v1beta/models/`;
+const WS_URL = `wss://${HOST}/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`;
+
+// ───────────────────────── small helpers ─────────────────────────
 const $ = id => document.getElementById(id);
-const NAMES = { de: 'DE', hr: 'HR', ko: 'KO', en: 'EN' };
-const SR = 16000;
-const VERSION = '0.21';
+const now = () => performance.now();
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const utf8 = new TextDecoder();
 
-// ---------- settings (only remembered on this phone) ----------
-const store = { get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
-                set(k, v) { try { localStorage.setItem('tt.' + k, v); } catch {} } };
+function toBase64(bytes) {
+  if (bytes.toBase64) return bytes.toBase64();
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function fromBase64(text) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text);
+  const s = atob(text), out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+// ───────────────────────── settings, kept on this phone only ─────────────────────────
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('tt.' + k, v); } catch {} },
+};
 const cfg = {
-  model: store.get('model', 'onnx-community/whisper-base'),
-  device: store.get('device', 'wasm'),
+  key: store.get('gkey', '').trim(),
+  topic: store.get('topic', ''),
+  // Earlier versions kept "Name: other, forms"; only the name itself is useful now.
+  names: store.get('names', store.get('gloss', '').split('\n').map(l => l.split(':')[0].trim()).filter(Boolean).join('\n')),
+  check: store.get('check', 'on'),
   speak: store.get('speak', 'on'),
-  sens: store.get('sens', '3'),
-  force: store.get('force', ''),
-  engine: store.get('engine', 'apple'),
-  gkey: store.get('gkey', ''),
-  gvoice: store.get('gvoice', 'gemini'),
-  gctx: store.get('gctx', 'on'),
-  mic: store.get('mic2', 'phone'),
-  langs: store.get('langs', 'de,hr,ko').split(',').filter(Boolean),
-  gloss: store.get('gloss', 'Rimac: Rimac, Rimca, Rimcu, Rimcem, Rimcom'),
+  voice: store.get('voice2', 'female'),
+  mic: store.get('mic3', 'phone'),
 };
-$('model').value = cfg.model; $('device').value = cfg.device; $('speak').value = cfg.speak;
-$('sens').value = cfg.sens; $('force').value = cfg.force;
-const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (!SpeechRec) { $('engine').querySelector('[value=apple]').disabled = true; cfg.engine = 'whisper'; }
-$('engine').value = cfg.engine;
-$('gkey').value = cfg.gkey; $('gvoice').value = cfg.gvoice; $('gctx').value = cfg.gctx;
-const showGemini = () => $('geminiBox').style.display = $('engine').value === 'gemini' ? '' : 'none';
-$('engine').addEventListener('change', showGemini); showGemini();
-for (const c of $('langs').querySelectorAll('input')) c.checked = cfg.langs.includes(c.value);
-if (!navigator.gpu) { $('device').querySelector('[value=webgpu]').disabled = true; if (cfg.device === 'webgpu') cfg.device = 'wasm'; $('device').value = 'wasm'; }
+const nameList = () => [...new Set(cfg.names.split(/[\n,;]/).map(s => s.trim()).filter(Boolean))].slice(0, 100);
 
-// ---------- log ----------
-const lines = [];
-function log(s) { lines.push(s); if (lines.length > 400) lines.shift(); $('log').value = lines.join('\n'); $('log').scrollTop = 1e9; }
-log(`[env] v${VERSION} WebGPU=${!!navigator.gpu} threads=${navigator.hardwareConcurrency} model=${cfg.model.split('/')[1]} device=${cfg.device}`);
-
-function setStatus(text, state) { $('status').textContent = text; $('dot').className = state || ''; }
-
-// ---------- worker ----------
-const worker = new Worker('worker.js?v=' + VERSION, { type: 'module' });
-let modelReady = false, whisperRequested = false;
-function loadModel() {
-  modelReady = false; $('go').disabled = !listening; if (!listening) $('go').textContent = 'Loading…';
-  setStatus('Loading models…', 'busy');
-  worker.postMessage({ type: 'load', model: cfg.model, device: cfg.device });
+// ───────────────────────── log ─────────────────────────
+const logLines = [];
+function log(text) {
+  let line = `[${(now() / 1000).toFixed(1)}] ${text}`;
+  if (cfg.key) line = line.split(cfg.key).join('(key)');
+  logLines.push(line);
+  if (logLines.length > 900) logLines.splice(0, 150);
 }
 
-const items = new Map(); // id -> {audio, el, ...}
-let pending = 0;
+// ───────────────────────── text helpers ─────────────────────────
+const ABBREVIATION = /(?:^|[\s("'“„])(?:Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr|No|vs|etc|approx|ca|bzw|Nr|Str|usw|tzv|npr|itd|sv|gosp|e\.g|i\.e|a\.m|p\.m|z\.B|d\.h|u\.a|\p{Lu}|(?:\p{Lu}\.)+\p{Lu})\.$/u;
+const END = /[.!?…。？！]+["'”’»)\]]*/gu;
 
-worker.onmessage = e => {
-  const m = e.data;
-  if (m.type === 'progress') {
-    $('bar').style.width = (100 * m.loaded / m.total).toFixed(1) + '%';
-    if (!modelReady) setStatus(`Downloading ${m.label}… ${(m.loaded / 1e6).toFixed(0)} / ${(m.total / 1e6).toFixed(0)} MB`, 'busy');
-    if (m.loaded >= m.total) setTimeout(() => $('bar').style.width = '0', 400);
-  } else if (m.type === 'ready') {
-    modelReady = true; $('bar').style.width = '0';
-    log(`[load] ${m.model.split('/')[1]} ${m.device} ready in ${(m.ms / 1000).toFixed(2)} s`);
-    if (!listening) { $('go').disabled = false; $('go').textContent = 'Start listening'; setStatus('Ready', 'ready'); }
-    else setStatus('Listening', 'listen');
-  } else if (m.type === 'log') log(m.text);
-  else if (m.type === 'detected') {
-    const it = items.get(m.id); if (!it) return;
-    it.lang = m.lang; render(it);
-    if (Object.keys(m.probs).length) log(`[detect #${m.id}] ` + Object.entries(m.probs).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(' '));
-  } else if (m.type === 'partial') {
-    const it = items.get(m.id); if (!it) return; it.original = m.original; render(it);
-  } else if (m.type === 'result') onResult(m);
-  else if (m.type === 'mtResult') onMT(m);
-  else if (m.type === 'original') {
-    const it = items.get(m.id); if (it) { it.original = m.original; render(it); }
-  } else if (m.type === 'error') {
-    log(`[error ${m.where}] ${m.message}`);
-    if (m.where === 'load') { setStatus('Model failed to load — open ⚙︎ and try Tiny or CPU', 'err'); $('go').textContent = 'Model failed'; }
-    else { pending = Math.max(0, pending - 1); const it = items.get(m.id); if (it) { it.english = '(could not process)'; render(it); } }
+function sentences(text, foreign = false) {
+  const out = []; let from = 0, m;
+  END.lastIndex = 0;
+  while ((m = END.exec(text))) {
+    const end = m.index + m[0].length, next = text.slice(end, end + 1);
+    if (next && !/\s/.test(next) && !/[。？！]/.test(m[0])) continue;                  // 3.5, example.com
+    const part = text.slice(from, end);
+    if (next && ABBREVIATION.test(part)) continue;
+    if (next && foreign && /\d\.$/.test(part)) continue;                               // "3. Oktober", "1963. godine"
+    if (part.trim()) out.push(part.trim());
+    from = end;
   }
-};
-worker.onerror = e => { log(`[worker] ${e.message}`); setStatus('Worker error — see log', 'err'); };
+  const rest = text.slice(from).trim();
+  if (rest) out.push(rest);
+  return out;
+}
+const endsSentence = t => /[.!?…。？！]["'”’»)\]]*\s*$/.test(t) && !ABBREVIATION.test(t.trimEnd());
 
-// Common Whisper output on noise or silence.
-const HALLUCINATIONS = /^(\[.*\]|\(.*\)|thank you\.?|thanks for watching!?|you|bye\.?|\.+|subtitles by.*|♪+)$/i;
-
-function onResult(m) {
-  pending = Math.max(0, pending - 1);
-  const it = items.get(m.id); if (!it) return;
-  Object.assign(it, { lang: m.lang, original: m.original || it.original, english: m.english, skip: !!m.skip, done: true });
-  const t = m.t, segEnd = it.endedAt;
-  it.latency = (performance.timeOrigin + t.end) - segEnd; // speaker stopped → text ready
-  const work = ((t.end - t.start) / 1000).toFixed(2);
-  log(`[#${m.id}] ${m.lang} audio=${(it.audio.length / SR).toFixed(1)}s work=${work}s wait=${(it.latency / 1000).toFixed(2)}s\n   orig: ${it.original}\n   en:   ${it.english}`);
-  const text = (m.skip ? it.original : it.english) || '';
-  if (!text || HALLUCINATIONS.test(text.trim())) { it.el.remove(); items.delete(m.id); log(`   (dropped as noise)`); return; }
-  render(it);
-  if (!m.skip) say(it);
-  if (m.needOriginal) queueOriginal(it); else drainOriginals();
-  setStatus(listening ? 'Listening' : 'Ready', listening ? 'listen' : 'ready');
+// Google sends text in pieces that carry their own spaces. Only a missing space after a sentence is repaired.
+function join(a, b) {
+  if (!a) return b.trimStart();
+  return a + (/[.!?…,;:]["'”’»)\]]*$/.test(a) && /^[\p{L}"“„(]/u.test(b) ? ' ' : '') + b;
 }
 
-const originalQueue = [];
-function queueOriginal(it) { originalQueue.push(it); drainOriginals(); }
-function drainOriginals() {
-  if (pending > 0 || !originalQueue.length) return;
-  const it = originalQueue.shift();
-  worker.postMessage({ type: 'original', id: it.id });
+const ENGLISH = new Set('the and you that is it to of in i a we for on are this have what not be was with they do so but can just like know there my your all at if or as from will would about out up no yes okay ok how when then them he she his her our been one think want going get go'.split(' '));
+function looksEnglish(text) {
+  const w = text.toLowerCase().match(/[\p{L}']+/gu) || [];
+  if (w.length < 3 || /[^\u0000-\u024f\u2000-\u206f]|[äöüßčćžšđ]/i.test(text)) return false;
+  return w.filter(x => ENGLISH.has(x)).length / w.length >= 0.34;
+}
+const isForeign = b => !!b.foreign || (!!b.heard.trim() && !b.lang && !looksEnglish(b.heard));       // was anything other than English spoken in this block?
+const isEnglish = (text, lang) => lang ? /^en\b/i.test(lang) : looksEnglish(text);
+
+const words = t => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+function overlap(a, b) {                                                              // share of words two sentences have in common
+  const x = words(a), y = words(b); if (!x.length || !y.length) return 0;
+  const left = new Map(); for (const w of y) left.set(w, (left.get(w) || 0) + 1);
+  let hit = 0; for (const w of x) if (left.get(w) > 0) { hit++; left.set(w, left.get(w) - 1); }
+  return 2 * hit / (x.length + y.length);
+}
+function chrf(hyp, ref) {                                                             // standard letter-sequence score, 0–100
+  const norm = s => s.replace(/\s+/g, ''), a = norm(hyp), b = norm(ref); let p = 0, r = 0, n = 0;
+  for (let k = 1; k <= 6; k++) {
+    if (a.length < k || b.length < k) continue;
+    const count = s => { const m = new Map(); for (let i = 0; i + k <= s.length; i++) { const g = s.slice(i, i + k); m.set(g, (m.get(g) || 0) + 1); } return m; };
+    const A = count(a), B = count(b); let hit = 0; for (const [g, c] of A) hit += Math.min(c, B.get(g) || 0);
+    p += hit / (a.length - k + 1); r += hit / (b.length - k + 1); n++;
+  }
+  if (!n || !p || !r) return 0; p /= n; r /= n;
+  return 100 * 5 * p * r / (4 * p + r);
 }
 
-// ---------- captions ----------
-function render(it) {
-  const lang = it.lang ? `<span class="lang">${NAMES[it.lang] || it.lang}</span>` : '';
-  const en = it.skip ? it.original : it.english;
-  const dur = it.audio.length ? `${(it.audio.length / SR).toFixed(1)} s · ` : '';
-  const meta = it.done ? `${dur}ready ${(it.latency / 1000).toFixed(1)} s after they stopped` : (it.sent ? 'translating…' : 'listening…');
-  it.el.className = it.skip ? 'skip' : '';
-  it.el.innerHTML = `<div class="en">${lang}${esc(en || (it.done ? '' : '…'))}</div>` +
-    (it.original && !it.skip ? `<div class="orig">${esc(it.original)}</div>` : '') + `<div class="meta">${meta}</div>`;
-  layout();
-}
-function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
-function layout() {
-  // newest item lives in #current, older ones move up into history
-  const els = [...items.values()].map(i => i.el);
-  const cur = $('current'); cur.querySelector('.placeholder')?.remove();
-  els.forEach((el, i) => {
-    if (i === els.length - 1) { if (el.parentNode !== cur) cur.appendChild(el); }
-    else if (el.parentNode !== $('history')) { el.classList.add('item'); $('history').appendChild(el); }
-    else el.classList.add('item');
-  });
-  if (els.length) els[els.length - 1].classList.remove('item');
-  while ($('history').children.length > 30) { const first = $('history').firstElementChild; const id = +first.dataset.id; items.delete(id); first.remove(); }
-  $('history').scrollTop = 1e9;
-}
+const LANG = { bs: 'hr', sr: 'hr', sh: 'hr' };                                         // near-identical to Croatian and often confused with it
+const lang2 = code => { const c = String(code || '').toLowerCase().split(/[-_]/)[0]; return LANG[c] || c; };
+let langNames = null; try { langNames = new Intl.DisplayNames(['en'], { type: 'language' }); } catch {}
+const langName = code => { try { return langNames && code ? langNames.of(lang2(code)) : ''; } catch { return ''; } };
 
-// ---------- speech output with catch-up ----------
-let speakQueue = [], speaking = false, voice = null;
-// Natural-sounding female voices first; Premium/Enhanced versions sound far better than the defaults.
-const VOICE_PREF = ['Ava', 'Zoe', 'Serena', 'Allison', 'Samantha', 'Karen', 'Moira', 'Tessa', 'Susan', 'Kate', 'Fiona', 'Martha'];
-function voiceScore(v) {
-  let sc = 0;
-  if (/premium/i.test(v.name)) sc += 200; else if (/enhanced/i.test(v.name)) sc += 100;
-  const i = VOICE_PREF.findIndex(n => v.name.startsWith(n));
-  if (i >= 0) sc += 50 - i;
-  if (v.lang === 'en-US' || v.lang === 'en-GB') sc += 5;
-  return sc;
-}
-function pickVoice() {
-  const v = speechSynthesis.getVoices().filter(x => x.lang.startsWith('en')).sort((a, b) => voiceScore(b) - voiceScore(a));
-  const saved = store.get('voice', '');
-  voice = v.find(x => x.voiceURI === saved) || v[0] || null;
-  $('voice').innerHTML = v.map(x => `<option value="${esc(x.voiceURI)}">${esc(x.name)} (${x.lang})</option>`).join('');
-  if (voice) $('voice').value = voice.voiceURI;
-}
-if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-function say(it) {
-  if (cfg.speak !== 'on') return;
-  speakQueue.push(it);
-  if (speakQueue.length > 2) { const dropped = speakQueue.splice(0, speakQueue.length - 1); log(`[tts] behind — skipped ${dropped.length} (still on screen)`); }
-  if (!speaking) nextSay();
-}
-function nextSay() {
-  const it = speakQueue.shift(); if (!it) { speaking = false; return; }
-  speaking = true;
-  const u = new SpeechSynthesisUtterance(it.english);
-  if (voice) u.voice = voice; u.lang = voice ? voice.lang : 'en-GB';
-  u.rate = speakQueue.length || pending ? 1.25 : 1.05; // speed up when more is waiting
-  u.onend = u.onerror = () => nextSay();
-  speechSynthesis.speak(u);
-}
-
-// ---------- microphone choice ----------
-// Device ids differ per site and only get labels after permission, so 'phone' is resolved by label each time.
-async function openMic(opts = {}) {
-  const base = { echoCancellation: !!opts.echo, noiseSuppression: false, autoGainControl: true };
-  let want = cfg.mic;
-  let s = await navigator.mediaDevices.getUserMedia({ audio: want && want !== 'phone' ? { ...base, deviceId: { exact: want } } : base });
-  if (want === 'phone') {
-    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
-    const phone = devs.find(d => /iphone|built-in|internal/i.test(d.label)) || null;
-    const cur = s.getAudioTracks()[0]?.label || '';
-    if (phone && !/iphone|built-in|internal/i.test(cur)) {
-      s.getTracks().forEach(t => t.stop());
-      s = await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: phone.deviceId } } });
+// ───────────────────────── sound helpers ─────────────────────────
+// Streaming sample-rate converter (windowed sinc). Nothing is dropped between pieces, so the pitch and timing stay exact.
+class Resampler {
+  constructor(from, to = SR) {
+    const gcd = (a, b) => b ? gcd(b, a % b) : a, g = gcd(from, to);
+    this.L = to / g; this.M = from / g; this.same = from === to;
+    this.cut = 0.92 * Math.min(1, to / from);
+    this.half = Math.ceil(24 / this.cut);
+    this.tables = new Map(); this.hist = new Float32Array(0); this.base = 0; this.k = 0;
+  }
+  table(p) {
+    let w = this.tables.get(p); if (w) return w;
+    w = new Float32Array(2 * this.half); let sum = 0;
+    for (let i = 0; i < w.length; i++) {
+      const x = i - this.half + 1 - p / this.L, u = x / this.half;
+      const s = Math.abs(x) < 1e-9 ? this.cut : Math.sin(Math.PI * this.cut * x) / (Math.PI * x);
+      w[i] = Math.abs(u) >= 1 ? 0 : s * (0.42 + 0.5 * Math.cos(Math.PI * u) + 0.08 * Math.cos(2 * Math.PI * u));
+      sum += w[i];
     }
+    for (let i = 0; i < w.length; i++) w[i] /= sum;
+    this.tables.set(p, w); return w;
   }
-  return s;
+  push(x) {
+    if (this.same) return x;
+    const all = new Float32Array(this.hist.length + x.length); all.set(this.hist); all.set(x, this.hist.length);
+    const end = this.base + all.length, out = new Float32Array(Math.ceil(x.length * this.L / this.M) + 2); let n = 0;
+    for (;;) {
+      const pos = this.k * this.M, i0 = Math.floor(pos / this.L), last = i0 + this.half;
+      if (last >= end || n >= out.length) break;
+      const w = this.table(pos - i0 * this.L); let j = i0 - this.half + 1 - this.base, acc = 0;
+      for (let t = 0; t < w.length; t++, j++) if (j >= 0) acc += all[j] * w[t];
+      out[n++] = acc; this.k++;
+    }
+    const drop = clamp(Math.floor(this.k * this.M / this.L) - this.half + 1 - this.base, 0, all.length);
+    this.hist = all.slice(drop); this.base += drop;
+    return out.subarray(0, n);
+  }
 }
 
-// ---------- microphone + speech detection ----------
-let listening = false, ctx = null, stream = null, proc = null, src = null, wakeLock = null;
-let seq = 0;
-const PRE = 0.3, HANG = 0.7, MIN_SPEECH = 0.6, MAX_SEG = 12; // seconds
-let ring = [], inSpeech = false, segBuf = [], segLen = 0, speechLen = 0, silence = 0, floor = 0.004, ratio = 1;
-
-function primeSpeech() {
-  // Must run inside a tap, or iOS blocks speech output later.
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Ready'); u.volume = 0.01; if (voice) u.voice = voice; speechSynthesis.speak(u); } catch {}
+// Brings quiet, distant speech up to a normal level without amplifying silence.
+class AutoGain {
+  constructor() { this.g = 1; this.peak = 0; }
+  run(x, speaking) {
+    let top = 0; for (const v of x) { const a = Math.abs(v); if (a > top) top = a; }
+    if (speaking) this.peak = Math.max(top, this.peak * 0.97);
+    const want = this.peak ? clamp(0.4 / this.peak, 1, 8) : 1;
+    const g1 = this.g + (want - this.g) * (want < this.g ? 0.6 : 0.1), out = new Int16Array(x.length);
+    for (let i = 0; i < x.length; i++) {
+      let v = x[i] * (this.g + (g1 - this.g) * i / x.length);
+      if (v > 0.9 || v < -0.9) v = Math.sign(v) * (0.9 + 0.1 * Math.tanh((Math.abs(v) - 0.9) * 10));
+      out[i] = Math.round(v * 32767);
+    }
+    this.g = g1; return out;
+  }
 }
-async function start() {
-  primeSpeech();
-  if (cfg.engine === 'gemini') return startGemini();
-  if (cfg.engine === 'apple' && SpeechRec) {
-    // Let the priming utterance finish first: starting recognition while speech plays makes iOS abort it.
-    $('go').disabled = true; setStatus('Starting…', 'busy');
-    await new Promise(r => setTimeout(r, 900));
-    $('go').disabled = false;
-    return startApple();
+
+// Speech or silence, 20 ms at a time, measured against the quietest moments of the last six seconds.
+class Vad {
+  constructor() { this.px = 0; this.hp = 0; this.sm = null; this.sub = Infinity; this.n = 0; this.mins = []; this.run = []; this.active = false; this.silence = 9; this.db = -90; }
+  frame(x) {
+    let e = 0; for (const v of x) { const y = v - this.px + 0.942 * this.hp; this.px = v; this.hp = y; e += y * y; }
+    this.db = 10 * Math.log10(e / x.length + 1e-10);
+    this.sm = this.sm === null ? this.db : this.sm * 0.6 + this.db * 0.4;
+    this.sub = Math.min(this.sub, this.sm);
+    if (++this.n % 25 === 0) { this.mins.push(this.sub); if (this.mins.length > 12) this.mins.shift(); this.sub = Infinity; }
+    const floor = Math.max(-75, Math.min(this.sub, ...this.mins));
+    this.run.push(this.db > Math.max(floor + 6.5, -68) ? 1 : 0); if (this.run.length > 5) this.run.shift();
+    const on = this.run.reduce((a, b) => a + b, 0) >= 3;
+    this.silence = on ? 0 : this.silence + x.length / SR;
+    this.active = on; return on;
   }
-  try { stream = await openMic(); }
-  catch (e) {
-    if (cfg.mic && cfg.mic !== 'phone') { cfg.mic = 'phone'; store.set('mic2', 'phone'); return start(); }
-    setStatus('Microphone blocked — allow it in Safari settings', 'err'); log(`[mic] ${e.message}`); return;
+}
+
+// The last 150 seconds of what was sent, so whole sentences can be checked again.
+class Recent {
+  constructor() { this.buf = new Int16Array(SR * 150); this.total = 0; }
+  push(x) {
+    const at = this.total % this.buf.length, n = Math.min(x.length, this.buf.length - at);
+    this.buf.set(x.subarray(0, n), at); if (n < x.length) this.buf.set(x.subarray(n), 0);
+    this.total += x.length;
   }
+  slice(a, b) {
+    b = Math.min(b, this.total); a = Math.max(a, 0, this.total - this.buf.length);
+    const out = new Int16Array(Math.max(0, Math.round(b - a))); a = Math.round(a);
+    for (let i = 0; i < out.length; i++) out[i] = this.buf[(a + i) % this.buf.length];
+    return out;
+  }
+}
+
+function wav(pcm) {
+  const out = new Uint8Array(44 + pcm.length * 2), v = new DataView(out.buffer), s = (o, t) => { for (let i = 0; i < t.length; i++) out[o + i] = t.charCodeAt(i); };
+  s(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, SR, true); v.setUint32(28, SR * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+  out.set(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength), 44); return out;
+}
+
+function newContext(rate) {
   const AC = window.AudioContext || window.webkitAudioContext;
-  ctx = new AC(); await ctx.resume();
-  ratio = ctx.sampleRate / SR;
-  src = ctx.createMediaStreamSource(stream);
-  proc = ctx.createScriptProcessor(4096, 1, 1);
-  proc.onaudioprocess = e => onAudio(e.inputBuffer.getChannelData(0));
-  src.connect(proc); proc.connect(ctx.destination);
-  const label = stream.getAudioTracks()[0]?.label || 'microphone';
-  log(`[mic] ${label} @ ${ctx.sampleRate} Hz`);
-  listening = true; $('go').textContent = 'Stop'; $('go').classList.add('on');
-  setStatus(modelReady ? `Listening · ${label}` : 'Listening (model still loading)', modelReady ? 'listen' : 'busy');
-  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
-  refreshMics();
-}
-function stop() {
-  if (gem) return stopGemini();
-  if (rec) return stopApple();
-  listening = false;
-  try { proc && proc.disconnect(); src && src.disconnect(); } catch {}
-  stream && stream.getTracks().forEach(t => t.stop());
-  ctx && ctx.close(); ctx = null;
-  try { wakeLock && wakeLock.release(); } catch {} wakeLock = null;
-  if (inSpeech) endSegment();
-  $('go').textContent = 'Start listening'; $('go').classList.remove('on'); $('level').style.width = '0';
-  setStatus('Stopped', 'ready');
+  if (rate) { try { return new AC({ sampleRate: rate, latencyHint: 'interactive' }); } catch (e) { log(`sound: ${rate} Hz refused (${e.name})`); } }
+  return new AC();
 }
 
-function downsample(input) {
-  const outLen = Math.floor(input.length / ratio), out = new Float32Array(outLen);
-  for (let i = 0; i < outLen; i++) {
-    const s = Math.floor(i * ratio), e2 = Math.min(input.length, Math.floor((i + 1) * ratio));
-    let sum = 0; for (let j = s; j < e2; j++) sum += input[j]; out[i] = sum / Math.max(1, e2 - s);
-  }
-  return out;
-}
-
-function onAudio(raw) {
-  const x = downsample(raw);
-  let sq = 0; for (let i = 0; i < x.length; i++) sq += x[i] * x[i];
-  const rms = Math.sqrt(sq / x.length), dur = x.length / SR;
-  const thr = Math.max(0.006, floor * parseFloat(cfg.sens));
-  $('level').style.width = Math.min(100, rms / thr * 40) + '%';
-  $('level').style.background = rms > thr ? 'var(--warn)' : 'var(--ok)';
-  if (!inSpeech) {
-    floor = floor * 0.97 + Math.min(rms, floor * 3) * 0.03; // track background noise
-    ring.push(x); let rl = ring.reduce((a, b) => a + b.length, 0);
-    while (rl - ring[0].length > PRE * SR) { rl -= ring[0].length; ring.shift(); }
-    if (rms > thr && modelReady) {
-      inSpeech = true; segBuf = ring.slice(); segLen = rl; speechLen = dur; silence = 0; ring = [];
-      setStatus('Hearing speech…', 'speech');
+// ───────────────────────── microphone ─────────────────────────
+const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor {
+  constructor() { super(); this.b = new Float32Array(2048); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0];
+    if (ch && ch.length) for (let i = 0; i < ch[0].length; i++) {
+      let v = 0; for (let c = 0; c < ch.length; c++) v += ch[c][i];
+      this.b[this.n++] = v / ch.length;
+      if (this.n === this.b.length) { this.port.postMessage(this.b, [this.b.buffer]); this.b = new Float32Array(2048); this.n = 0; }
     }
-  } else {
-    segBuf.push(x); segLen += x.length;
-    if (rms > thr) { speechLen += dur; silence = 0; } else silence += dur;
-    if (silence >= HANG || segLen / SR >= MAX_SEG) endSegment();
+    return true;
   }
-}
+});`;
+let tapUrl = '';
+const isPhoneMic = d => /iphone|ipad|built-?in|internal/i.test(d.label);
+const stopStream = s => s && s.getTracks().forEach(t => { t.onended = t.onmute = null; t.stop(); });
 
-function endSegment() {
-  inSpeech = false;
-  const audio = new Float32Array(segLen); let o = 0; for (const b of segBuf) { audio.set(b, o); o += b.length; }
-  segBuf = []; segLen = 0;
-  if (speechLen < MIN_SPEECH) { setStatus('Listening', 'listen'); return; }
-  const id = ++seq;
-  const el = document.createElement('div'); el.dataset.id = id;
-  const it = { id, audio, el, endedAt: performance.timeOrigin + performance.now() - silence * 1000 };
-  it.sent = performance.now();
-  items.set(id, it); render(it);
-  pending++;
-  setStatus(pending > 1 ? `Translating (${pending} waiting)…` : 'Translating…', 'busy');
-  const candidates = [...new Set([...cfg.langs, 'en'])];
-  worker.postMessage({ type: 'process', id, audio, candidates, forced: cfg.force || null });
-}
+class Mic {
+  constructor(h) { this.h = h; this.gen = 0; this.method = 'worklet'; this.sig = ''; this.lastOpen = 0; this.wanted = false; }
 
-// ---------- fast engine: Apple speech recognition + on-phone translation ----------
-let rec = null, appleItem = null, appleLang = 'de', restarts = 0, holdTimer = null;
-const LOCALE = { de: 'de-DE', hr: 'hr-HR', ko: 'ko-KR' };
-let holdStream = null;
-async function startApple() {
-  appleLang = cfg.force || 'de';
-  // Apple recognition can't choose a mic; holding the iPhone mic open may keep iOS's input on it.
-  if (cfg.mic === 'phone') {
-    try { holdStream = await openMic(); log(`[mic] holding ${holdStream.getAudioTracks()[0]?.label}`); }
-    catch (e) { log(`[mic] could not hold phone mic: ${e.message}`); }
+  async pick() {
+    const md = navigator.mediaDevices;
+    if (!md || !md.getUserMedia) throw Object.assign(new Error('no microphone access in this browser'), { name: 'NotSupportedError' });
+    const list = async () => (await md.enumerateDevices().catch(() => [])).filter(d => d.kind === 'audioinput' && d.label);
+    // Echo removal makes iPhones suppress distant voices, so it is only used when the translation plays out loud.
+    const plan = devs => {
+      const headset = devs.some(d => !isPhoneMic(d)), want = cfg.mic === 'phone' ? devs.find(isPhoneMic) : cfg.mic === 'headset' ? devs.find(d => !isPhoneMic(d)) : null;
+      return { id: want ? want.deviceId : '', label: want ? want.label : '', echo: !headset && cfg.speak === 'on', headset };
+    };
+    const get = p => md.getUserMedia({ audio: { echoCancellation: p.echo, noiseSuppression: false, autoGainControl: true, ...(p.id ? { deviceId: { exact: p.id } } : {}) } });
+    let p = plan(await list()), s;
+    try { s = await get(p); } catch (e) { if (!p.id || e.name === 'NotAllowedError') throw e; s = await get({ ...p, id: '' }); }
+    // Names of microphones are only visible once access is granted, so the first choice may need correcting.
+    const q = plan(await list()), got = s.getAudioTracks()[0];
+    if ((q.id && got.label !== q.label) || q.echo !== p.echo) {
+      stopStream(s);
+      try { s = await get(q); } catch { s = await get({ ...q, id: '' }); }
+    }
+    this.headset = q.headset; this.echo = q.echo;
+    return s;
   }
-  rec = new SpeechRec();
-  rec.lang = LOCALE[appleLang]; rec.continuous = true; rec.interimResults = true;
-  rec.onresult = e => {
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i], text = r[0].transcript.trim();
-      if (!text) continue;
-      if (!appleItem) {
-        const id = ++seq, el = document.createElement('div'); el.dataset.id = id;
-        appleItem = { id, el, lang: appleLang, audio: { length: 0 }, original: '', english: '' };
-        items.set(id, appleItem);
-      }
-      clearTimeout(holdTimer);
-      appleItem.original = ((appleItem.committed || '') + ' ' + text).trim(); appleItem.lastHeard = performance.timeOrigin + performance.now();
-      render(appleItem);
-      setStatus('Hearing speech…', 'speech');
-      if (r.isFinal) {
-        // Apple ends phrases at tiny pauses; wait briefly and join what follows into one sentence.
-        appleItem.committed = appleItem.original;
-        const ends = /[.!?。？！]$/.test(text);
-        holdTimer = setTimeout(finishApple, ends ? 350 : 800);
+
+  async open() {
+    this.close(); this.wanted = true; this.mutedAt = 0; this.lastOpen = now();
+    const gen = this.gen;
+    const stream = await this.pick();
+    if (gen !== this.gen) return stopStream(stream);
+    this.stream = stream;
+    const track = stream.getAudioTracks()[0], rate = (track.getSettings && track.getSettings().sampleRate) || 0;
+    // With AirPods connected an iPhone runs sound at 24 kHz while its microphone records at 48 kHz, and Safari's own
+    // conversion between the two garbles speech. Running at the microphone's rate keeps Safari's converter out of it.
+    let ctx = newContext(rate || (/iPhone|iPad/.test(navigator.userAgent) ? 48000 : 0)), src;
+    try { src = ctx.createMediaStreamSource(stream); }
+    catch (e) { log(`mic: ${e.name} at ${ctx.sampleRate} Hz, using the default`); ctx.close(); ctx = newContext(0); src = ctx.createMediaStreamSource(stream); }
+    this.ctx = ctx; this.src = src; this.rs = new Resampler(ctx.sampleRate);
+    this.frames = 0; this.first = 0; this.last = 0; this.measured = false; this.label = track.label || 'microphone';
+    log(`mic: ${this.label}, records at ${rate || '?'} Hz, app at ${ctx.sampleRate} Hz, headphones ${this.headset ? 'yes' : 'no'}, echo removal ${this.echo ? 'on' : 'off'}`);
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    await this.tap(gen);
+    if (gen !== this.gen) return;
+    track.onended = () => this.reopen('microphone was taken away');
+    track.onmute = track.onunmute = () => this.watch();
+    this.timer = setInterval(() => this.watch(), 500);
+    setTimeout(() => this.signature().then(s => { if (gen === this.gen) this.sig = s; }), 1500);
+  }
+
+  async tap(gen) {
+    const give = x => {
+      if (gen !== this.gen) return;
+      this.last = now(); if (!this.first) this.first = this.last; else this.frames += x.length;
+      this.h.onSamples(this.rs.push(x));
+    };
+    if (this.method === 'worklet' && this.ctx.audioWorklet) {
+      try {
+        tapUrl ||= URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
+        await this.ctx.audioWorklet.addModule(tapUrl);
+        if (gen !== this.gen) return;
+        const n = new AudioWorkletNode(this.ctx, 'tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+        n.port.onmessage = e => give(e.data);
+        this.src.connect(n); n.connect(this.ctx.destination); this.node = n; return;
+      } catch (e) { log(`mic: worklet not usable (${e.name})`); this.method = 'script'; }
+    }
+    const p = this.ctx.createScriptProcessor(4096, 1, 1);
+    p.onaudioprocess = e => give(new Float32Array(e.inputBuffer.getChannelData(0)));
+    this.src.connect(p); p.connect(this.ctx.destination); this.node = p;
+  }
+
+  watch() {
+    const c = this.ctx, track = this.stream && this.stream.getAudioTracks()[0], t = now(); if (!c || !track) return;
+    if (track.readyState === 'ended') return this.reopen('microphone ended');
+    if (c.state !== 'running' || track.muted) {                                          // a call or Siri has the microphone
+      this.mutedAt ||= t; this.h.onPaused(true);
+      if (c.state !== 'running') c.resume().catch(() => {});
+      if (t - this.mutedAt > 4000 && !document.hidden) this.reopen(track.muted ? 'still muted' : `sound still ${c.state}`);
+      return;
+    }
+    this.mutedAt = 0;
+    if (t - (this.last || this.lastOpen) > 2500) {
+      if (!this.frames && this.method === 'worklet') this.method = 'script';
+      return this.reopen('no sound arriving');
+    }
+    this.h.onPaused(false);
+    if (!this.measured && this.first && t - this.first > 4000) {
+      this.measured = true;
+      const pct = this.frames / ((this.last - this.first) / 1000) / c.sampleRate * 100;
+      log(`mic: ${pct.toFixed(1)}% of the sound arrives (${this.method})`);
+      if (pct < 90 && this.method === 'worklet') { this.method = 'script'; this.reopen('sound had gaps'); }
+    }
+  }
+
+  async reopen(why) {
+    if (this.reopening || !this.wanted) return;
+    const run = this.run = {}; this.reopening = true; this.h.onPaused(true); clearInterval(this.timer);
+    log(`mic: reopening, ${why}`);
+    for (let n = 0; ; n++) {
+      await sleep(Math.min(250 * 2 ** n, 4000)); if (this.run !== run) return;              // stopped meanwhile
+      if (document.hidden) { n = Math.min(n, 3); continue; }
+      try { await this.open(); break; }
+      catch (e) {
+        if (this.run !== run) return;
+        log(`mic: ${e.name} ${e.message}`);
+        if (n >= 20 || e.name === 'NotAllowedError') { this.reopening = false; this.h.onLost(e); return; }
       }
     }
-  };
-  rec.onstart = () => { restarts = 0; log('[apple] started'); };
-  rec.onerror = e => {
-    log(`[apple] error ${e.error}`);
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { setStatus('Speech recognition not allowed — check Settings › Apps › Safari', 'err'); stopApple(); }
-  };
-  rec.onend = () => {
-    if (appleItem && !holdTimer) finishApple();
-    if (!rec || !listening) return;
-    if (++restarts > 8) { log('[apple] keeps stopping — giving up'); setStatus('Recognition keeps stopping — tap Start again', 'err'); stopApple(); return; }
-    // iOS ends recognition after pauses or while speech plays; restart, waiting until we're not speaking.
-    const again = () => { if (!rec || !listening) return; if (speechSynthesis.speaking) return setTimeout(again, 300); try { rec.start(); log('[apple] restarted'); } catch (err) { log(`[apple] restart failed ${err.message}`); } };
-    setTimeout(again, 250);
-  };
-  try { rec.start(); } catch (e) { log(`[apple] start failed ${e.message}`); }
-  listening = true; $('go').textContent = 'Stop'; $('go').classList.add('on');
-  setStatus(`Listening (fast, ${NAMES[appleLang]})`, 'listen');
-  navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {});
-  log(`[apple] listening ${rec.lang}`);
-}
-function finishApple() {
-  clearTimeout(holdTimer); holdTimer = null;
-  const it = appleItem; appleItem = null; if (!it || !it.original) return;
-  it.endedAt = it.lastHeard; it.sent = performance.now();
-  pending++;
-  setStatus('Translating…', 'busy');
-  worker.postMessage({ type: 'mt', id: it.id, lang: it.lang, text: it.original });
-}
-function onMT(m) {
-  pending = Math.max(0, pending - 1);
-  const it = items.get(m.id); if (!it) return;
-  it.done = true; it.english = m.missing ? '(no on-phone translator for this language yet)' : m.english;
-  it.latency = performance.timeOrigin + performance.now() - it.endedAt;
-  log(`[#${m.id}] ${it.lang} fast mt=${(m.ms / 1000).toFixed(2)}s wait=${(it.latency / 1000).toFixed(2)}s\n   orig: ${it.original}\n   en:   ${it.english}`);
-  render(it);
-  if (!m.missing && it.english) say(it);
-  setStatus(listening ? `Listening (fast, ${NAMES[appleLang]})` : 'Ready', listening ? 'listen' : 'ready');
-}
-function stopApple() {
-  listening = false; const r = rec; rec = null;
-  holdStream && holdStream.getTracks().forEach(t => t.stop()); holdStream = null;
-  try { r.stop(); } catch {}
-  try { wakeLock && wakeLock.release(); } catch {} wakeLock = null;
-  $('go').textContent = 'Start listening'; $('go').classList.remove('on');
-  setStatus('Stopped', 'ready');
+    if (this.run === run) this.reopening = false;
+  }
+  stop() { this.run = null; this.reopening = false; this.close(); }
+  back() { if (this.last) this.last = now(); this.watch(); }                            // the page was asleep: give the sound a moment to return
+
+  async signature() { return (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter(d => d.kind === 'audioinput').map(d => d.label).sort().join('|'); }
+  // AirPods going in or out changes the sound setup, so start the microphone afresh.
+  async devicesChanged() { if (!this.stream || now() - this.lastOpen < 3000) return; const s = await this.signature(); if (this.sig && s !== this.sig) this.reopen('headphones changed'); }
+
+  close() {
+    this.gen++; this.wanted = false; clearInterval(this.timer);
+    try { this.node && this.node.disconnect(); this.src && this.src.disconnect(); } catch {}
+    if (this.node && this.node.port) this.node.port.onmessage = null;
+    if (this.ctx) { this.ctx.onstatechange = null; this.ctx.close().catch(() => {}); }
+    stopStream(this.stream); this.ctx = this.src = this.node = this.stream = null;
+  }
 }
 
-// ---------- best engine: Gemini Live Translate (cloud) ----------
-// Ask Google which live models this key can use (also surfaces key/region errors in plain words).
-async function listLiveModels(key) {
-  const out = []; let page = '';
-  for (let i = 0; i < 5; i++) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(key)}${page ? '&pageToken=' + page : ''}`);
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error?.message || `HTTP ${r.status}`);
-    for (const m of j.models || []) if ((m.supportedGenerationMethods || []).includes('bidiGenerateContent')) out.push(m.name.replace('models/', ''));
-    if (!j.nextPageToken) break; page = j.nextPageToken;
-  }
-  return out;
+// ───────────────────────── live translation (Google Live API) ─────────────────────────
+function profiles() {                                                                 // tried in order; a refused one is not tried again
+  const custom = { model: 'gemini-4-live-translate', names: nameList().length > 0 || !!cfg.topic.trim(), voice: cfg.voice === 'female' ? 'Kore' : '' };
+  const plain = { model: 'gemini-4-live-translate' }, old = { model: 'gemini-3.5-live-translate-preview' };
+  return custom.names || custom.voice ? [custom, plain, old] : [plain, old];
 }
-$('testKey').onclick = async () => {
-  const key = $('gkey').value.trim(); if (!key) { $('keyResult').textContent = 'Paste a key first.'; return; }
-  $('keyResult').textContent = 'Checking…';
+let profileAt = 0;
+
+function setupFor(p) {
+  const setup = {
+    model: 'models/' + p.model,
+    generationConfig: { responseModalities: ['AUDIO'], translationConfig: { targetLanguageCode: 'en', echoTargetLanguage: false } },
+    inputAudioTranscription: {}, outputAudioTranscription: {},
+  };
+  if (p.voice) setup.generationConfig.speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: p.voice } } };
+  if (p.names) setup.systemInstruction = { parts: [{ text:
+    'Use these exact spellings for names, institutions, acronyms, and terms when they appear in the speech. Output only the translation with no commentary or explanations:\n' +
+    [...nameList(), ...(cfg.topic.trim() ? [`Topic of the conversation: ${cfg.topic.trim()}`] : [])].join('\n') }] };
+  return { setup };
+}
+
+function problem(code, reason) {
+  if (/api.?key|unauth|permission|credential|forbidden/i.test(reason)) return 'key';
+  if (/location|region|country/i.test(reason)) return 'region';
+  if (/quota|exhaust|rate.?limit|billing|too many/i.test(reason)) return 'quota';
+  return reason && [1002, 1003, 1007, 1008].includes(code) ? 'setup' : 'network';
+}
+
+const SILENCE = new Int16Array(SR / 10);
+const STREAM_END = JSON.stringify({ realtimeInput: { audioStreamEnd: true } });
+
+class Live {
+  constructor(key, h) {
+    Object.assign(this, { key, h, held: [], recent: [], active: null, opening: null, all: new Set(), state: 'connecting', over: false, fails: 0, renewed: -1e9, patience: 6 });
+    this.open('start');
+  }
+  set(state, why = '') { if (this.state !== state) { this.state = state; this.h.onState(state, why); } }
+
+  open(why) {
+    if (this.over || this.opening) return;
+    clearTimeout(this.timer);
+    const list = profiles(), p = list[Math.min(profileAt, list.length - 1)];
+    const c = this.opening = { p, ready: false, born: now(), sent: 0, lastSent: 0, lastText: 0, waiting: 0, heard: '', talk: 0, talkFrom: 0 };
+    log(`live: connecting to ${p.model}${p.names ? ' + names' : ''}${p.voice ? ' + voice' : ''} (${why})`);
+    try { c.ws = new WebSocket(`${WS_URL}?key=${encodeURIComponent(this.key)}`); }
+    catch (e) { this.opening = null; return this.fatal('key', e.message); }
+    // Replies are binary frames. Read as Blobs they finish out of order and scramble the words.
+    c.ws.binaryType = 'arraybuffer';
+    this.all.add(c);
+    c.guard = setTimeout(() => { if (!c.ready) { this.closed(c, { code: 1006, reason: '' }, 'no answer within 10 s'); c.ws.close(); } }, 10000);
+    c.ws.onopen = () => c.ws.send(JSON.stringify(setupFor(p)));
+    c.ws.onmessage = e => this.message(c, e.data);
+    c.ws.onclose = e => this.closed(c, e);
+  }
+
+  message(c, data) {
+    let m; try { m = JSON.parse(typeof data === 'string' ? data : utf8.decode(data)); } catch { return log('live: unreadable message'); }
+    if (this.dead) return;
+    if (m.setupComplete) return this.ready(c);
+    if (m.error) log(`live: error ${JSON.stringify(m.error).slice(0, 240)}`);
+    if (m.goAway) { log(`live: Google ends this connection in ${m.goAway.timeLeft || 'a moment'}`); c.leaving = true; this.open('planned change-over'); }
+    const s = m.serverContent; if (!s) return;
+    const a = s.inputTranscription, b = s.outputTranscription;
+    if (a && a.text) {
+      c.lastText = now(); c.heard = (c.heard + a.text).slice(-400);
+      if (!isEnglish(c.heard.slice(-120), a.languageCode)) c.waiting ||= now();
+      this.h.onHeard(a.text, a.languageCode || '');
+    }
+    if (b && b.text) { c.lastText = c.lastEnglish = now(); c.waiting = 0; c.heard = ''; this.h.onEnglish(b.text); }
+    for (const part of (s.modelTurn && s.modelTurn.parts) || []) if (part.inlineData && part.inlineData.data) this.h.onVoice(part.inlineData);
+  }
+
+  ready(c) {
+    clearTimeout(c.guard); c.ready = true; c.readyAt = now(); if (this.opening === c) this.opening = null;
+    const old = this.active; this.active = c;
+    if (old) {                                                                        // change-over without a gap: the old one may finish its sentence
+      old.retired = true; this.raw(old, STREAM_END); setTimeout(() => this.drop(old), 5000);
+    }
+    const held = c.again ? this.recent.slice(-Math.min(150, Math.ceil((now() - c.again) / 100))) : this.held; this.held = [];
+    log(`live: ready after ${((now() - c.born) / 1000).toFixed(1)} s${held.length ? `, caught up on ${(held.length / 10).toFixed(1)} s of sound` : ''}`);
+    for (const x of held) this.push(c, x);
+    this.set('ready');
+  }
+
+  raw(c, text) { try { if (c.ws.readyState === 1) c.ws.send(text); } catch {} }
+  push(c, pcm) {
+    this.raw(c, `{"realtimeInput":{"audio":{"mimeType":"audio/pcm;rate=16000","data":"${toBase64(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength))}"}}}`);
+    c.sent++; c.lastSent = now();
+  }
+  send(pcm) {
+    this.recent.push(pcm); if (this.recent.length > 150) this.recent.shift();
+    if (this.active && this.active.ws.readyState === 1) this.push(this.active, pcm);
+    else { this.held.push(pcm); if (this.held.length > 150) this.held.shift(); }        // up to 15 s wait for the connection
+  }
+
+  closed(c, e, note = '') {
+    if (c.closed) return; c.closed = true; clearTimeout(c.guard); this.all.delete(c);
+    if (this.opening === c) this.opening = null;
+    if (this.over || c.retired) return;
+    const reason = e.reason || note, kind = problem(e.code, e.reason || '');
+    log(`live: closed ${e.code} ${reason || '(no reason given)'}`);
+    if (c === this.active) {
+      this.active = null;
+      // The English trails the voice by about two seconds: go back to the last words that surely were translated.
+      this.held = this.recent.slice(-clamp(Math.round((now() - (c.lastEnglish || c.readyAt) + 2300) / 100), 25, 90));
+      this.h.onGap();
+      if (kind === 'key' || kind === 'region') return this.fatal(kind, reason);
+      if (now() - c.readyAt > 8000) this.fails = 0; else this.fails++;
+      return this.again(kind);
+    }
+    if (this.active) { if (this.active.leaving) this.timer = setTimeout(() => this.open('planned change-over'), 2000); return; }
+    if (kind === 'key' || kind === 'region') return this.fatal(kind, reason);
+    if (kind === 'setup') {
+      if (profileAt < profiles().length - 1) { profileAt++; return this.open('simpler settings'); }
+      return this.fatal('setup', reason);
+    }
+    this.fails++; this.again(kind);
+  }
+
+  again(kind) {
+    if (this.over || this.opening) return;
+    const offline = navigator.onLine === false;
+    this.set(kind === 'quota' ? 'limited' : offline ? 'offline' : 'reconnecting');
+    const wait = kind === 'quota' ? 30000 : offline ? 4000 : [0, 400, 1000, 2500, 5000, 8000][Math.min(this.fails, 5)];
+    clearTimeout(this.timer); this.timer = setTimeout(() => this.open('again'), wait);
+    if (kind !== 'quota' && !offline && this.fails === 2) this.diagnose();
+  }
+
+  // A failed connection hides its reason from the page. A plain request tells it.
+  async diagnose() {
+    const r = await askGoogle(this.key);
+    if (this.over || this.active || r.ok) return;
+    log(`live: Google says ${r.kind}: ${r.message}`);
+    if (r.kind === 'key' || r.kind === 'region') this.fatal(r.kind, r.message);
+    else if (r.kind === 'offline') this.set('offline');
+  }
+
+  // The phone lost its network, so the connection is dead even if nobody has said so yet.
+  cut() { const c = this.active; if (!c || this.over) return; this.closed(c, { code: 1006, reason: '' }, 'no internet'); try { c.ws.close(); } catch {} }
+
+  renew(why, since = 0) {
+    if (this.opening || this.over || now() - this.renewed < 20000) return;
+    this.renewed = now(); this.open(why);
+    // Speech that was never answered is sent again, unless the second listen takes care of it.
+    if (since && this.opening && this.h.alone()) this.opening.again = since;
+  }
+
+  tick(speaking) {
+    const c = this.active, t = now(); if (!c || this.over) return;
+    if (t - (c.lastSent || c.readyAt) > 40000) this.push(c, SILENCE);                    // Google hangs up after two quiet minutes
+    if (c.ws.bufferedAmount > 90000) { c.jam ||= t; if (t - c.jam > 4000) { c.jam = t; this.renew('upload is stuck'); } } else c.jam = 0;
+    if (c.waiting && c.heard.length > 12 && t - c.waiting > 8000) { this.renew('heard speech but got no translation', c.waiting - 1500); c.waiting = t; }
+    if (c.lastText > c.talkFrom) { c.talkFrom = c.lastText; c.talk = 0; this.patience = 6; }
+    if (speaking) { if (!c.talk) c.talkSince = t - 1500; c.talk += 0.2; }
+    if (c.talk > this.patience) { c.talk = 0; this.patience *= 3; this.renew('no reaction to speech', c.talkSince); }
+  }
+
+  fatal(kind, message) { if (this.over) return; log(`live: stopped, ${kind}: ${message}`); this.over = true; this.kill(); this.h.onFatal(kind, message); }
+  drop(c) { c.retired = true; this.all.delete(c); try { c.ws.close(); } catch {} }
+  kill() { this.dead = true; this.over = true; clearTimeout(this.timer); for (const c of [...this.all]) { clearTimeout(c.guard); this.drop(c); } this.active = this.opening = null; }
+
+  // Stop: tell Google the sound has ended, then wait for the last words (they come one to three seconds later).
+  async finish(max = 4500) {
+    const c = this.active; this.over = true; clearTimeout(this.timer);
+    if (c) {
+      this.raw(c, STREAM_END); const t = now();
+      while (!c.closed && now() - t < max && now() - Math.max(c.lastText, t) < 1700) await sleep(100);
+    }
+    this.kill();
+  }
+}
+
+async function askGoogle(key, model = 'gemini-4-live-translate') {
   try {
-    const live = await listLiveModels(key);
-    const tr = live.filter(m => /translate/.test(m));
-    $('keyResult').innerHTML = `<span style="color:var(--ok)">Key works.</span> Live translate models: ${esc(tr.join(', ') || 'none')}. Other live models: ${esc(live.filter(m => !/translate/.test(m)).join(', ') || 'none')}`;
-    log(`[gemini] key ok; translate models: ${tr.join(', ') || 'none'}; live: ${live.join(', ')}`);
-  } catch (e) { $('keyResult').innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; log(`[gemini] key test failed: ${e.message}`); }
+    const r = await fetch(API + model, { headers: { 'x-goog-api-key': key }, cache: 'no-store' });
+    if (r.ok) return { ok: true };
+    const j = await r.json().catch(() => ({})), message = (j.error && j.error.message) || `error ${r.status}`;
+    const kind = r.status === 404 ? 'model' : r.status === 429 ? 'quota' : r.status >= 500 ? 'server' : /location|region/i.test(message) ? 'region' : 'key';
+    return { ok: false, kind, message };
+  } catch (e) { return { ok: false, kind: 'offline', message: e.message }; }
+}
+
+// ───────────────────────── second listen: checks each finished sentence ─────────────────────────
+const CHECK_RULES = `You check the work of a live interpreter. You get a short recording from a real conversation and the interpreter's draft, which was made in a hurry and may contain misheard words, wrong names or cut-off sentences.
+Listen to the recording and return what was really said, one entry per sentence:
+"l": language code of the sentence, such as de, hr, ko or en.
+"o": the sentence exactly as spoken, in its own language, with normal spelling and punctuation. Let the meaning decide unclear words: a place name that sounds like an ordinary word is probably the place name.
+"e": a faithful, natural English translation of that sentence. Where the draft is already right, keep its wording.
+Add nothing that is not in the recording. Do not answer, explain or summarise. If a sentence is cut off at the edge of the recording, give only the part that can be heard and leave out the full stop. For a sentence spoken in English, repeat it in "e". If nobody speaks understandably, return an empty list.`;
+
+const whole = lines => ({ en: lines.map(l => l.en).join(' '), or: lines.map(l => l.or).join(' ') });
+// How much two versions of the same passage have in common (0–100), going by the translation or by the original, whichever
+// agrees more. Nothing if there is too little text to tell.
+function alike(x, y) {
+  const long = t => t.replace(/\s+/g, '').length >= 14, r = [];
+  if (long(x.en) && long(y.en)) r.push(chrf(x.en, y.en));
+  if (long(x.or) && long(y.or)) r.push(chrf(x.or, y.or));
+  return r.length ? Math.max(...r) : null;
+}
+const USUAL = 'German, Croatian, Korean or English';
+
+class Checker {
+  constructor(key, h) {
+    this.key = key; this.h = h; this.queue = []; this.busy = 0; this.budget = 4; this.at = now(); this.over = false;
+    // Free keys allow about ten checks a minute per model, so there are two to fall back on.
+    this.models = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'].map(name => ({ name, until: 0, thinking: name.includes('lite') ? 'MINIMAL' : 'LOW' }));
+  }
+  add(b) { if (!this.queue.includes(b)) { this.queue.push(b); this.queue.sort((x, y) => x.id - y.id); } this.pump(); }
+  model(not, judge) { const t = now(), free = this.models.filter(m => m.until <= t && m !== not); return judge ? free[free.length - 1] : free[0]; }
+
+  pump() {
+    const t = now(); this.budget = Math.min(4, this.budget + (t - this.at) / 6300); this.at = t;
+    for (let i = 0; i < this.queue.length && this.busy < 3 && this.budget >= 1;) {
+      const b = this.queue[i], group = [b], head = this.h.unfinished(b);
+      if (b.gone || b.merged) { this.queue.splice(i, 1); continue; }                       // taken care of meanwhile
+      if (!this.model()) { for (const x of this.queue.splice(0)) this.h.onSkip([x], 'limit reached'); return; }
+      // When short of budget, neighbouring sentences share one check.
+      if (this.budget < 2) for (const n of this.queue.slice(i + 1)) { if (this.h.next(group[group.length - 1]) !== n || n.a1 - b.a0 > 28 * SR) break; group.push(n); }
+      if (head && group[group.length - 1].a1 - head.a0 < 34 * SR) group.unshift(head);     // the last sentence was cut off by a pause: take it as a whole
+      if (group.some(x => x.flying)) { i++; continue; }                                    // never two at once on the same stretch
+      this.queue = this.queue.filter(x => !group.includes(x));
+      for (const x of group) x.flying = true;
+      this.budget--; this.busy++;
+      this.run(group).catch(e => { log(`check: ${e.message}`); this.h.onSkip(group, 'no answer'); }).finally(() => { for (const x of group) x.flying = false; this.busy--; if (!this.over) this.pump(); });
+    }
+  }
+
+  async run(group) {
+    const t = now(), a = this.h.audio(group[0].a0, group[group.length - 1].a1), context = this.h.before(group[0]), doubt = group.every(b => b.doubt);
+    if (a.length < SR * 0.3) return this.h.onSkip(group, 'too short');
+    let one = await this.answer(this.body(a, this.h.draft(group), context), null, group);
+    if (!one) return this.h.onSkip(group, 'no answer');
+    const live = this.h.live(group), same = alike(whole(one.lines), live);
+    if (one.lines.length && doubt) {                                                     // Google's live service heard nothing here, so another model has to agree
+      let yes = 0, no = 0;
+      for (const m of this.models.filter(m => m !== one.m && m.until <= now()).reverse()) {
+        const two = await Promise.race([this.answer(this.body(a, '', context), m, group), sleep(6000)]); if (!two) continue;
+        if ((alike(whole(one.lines), whole(two.lines)) || 0) >= 25) { yes++; break; } else no++;
+      }
+      if (no && !yes) one = { ...one, lines: [] };
+    } else if (one.lines.length && same !== null && same < 30) {
+      one = await this.judge(one, a, context, live, group);
+      if (!one) return this.h.onSkip(group, 'live text was confirmed');
+    }
+    if (!this.plausible(one.lines, group, a.length / SR, this.h.draft(group))) return this.h.onSkip(group, one.lines.length ? 'answer not plausible' : 'nobody heard');
+    this.h.onChecked(group, one.lines, { ms: now() - t, model: one.m.name });
+  }
+
+  // Live text and check are so different that they can't both be right. A third opinion, from another model that sees
+  // neither of them, decides. Returns the version to show, or nothing to keep the live text.
+  async judge(one, a, context, live, group) {
+    const other = this.model(one.m, true); if (!other) return one;
+    const two = await Promise.race([this.answer(this.body(a, '', context), other, group), sleep(6000)]); if (!two) return one;
+    const A = whole(one.lines), B = whole(two.lines), al = alike(A, live) || 0, ab = alike(A, B) || 0, bl = alike(B, live) || 0;
+    log(`check: live text and ${one.m.name} differ (${al.toFixed(0)}), ${two.m.name} is ${ab.toFixed(0)} like the check and ${bl.toFixed(0)} like the live text\n   check: ${A.en}\n   third: ${B.en}\n   live:  ${live.en}`);
+    if (al + bl > ab + Math.max(al, bl) + 8 && words(live.en).length > 2) return null;
+    return bl > al + 5 && two.lines.length ? two : one;
+  }
+
+  // Short sentences are often checked before their live text is there. Compare afterwards, and have a stark difference looked at.
+  async audit(b) {
+    b.audited = true;
+    const lines = b.lines, live = this.h.live(b.parts), same = alike(whole(lines), live), m = this.models.find(x => x.name === b.by);
+    if (same === null || same >= 25 || !m) return;
+    this.busy++;
+    try {
+      const a = this.h.audio(b.a0, b.a1); if (a.length < (b.a1 - b.a0) * 0.9) return;
+      const best = await this.judge({ m, lines }, a, this.h.before(b), live, b.parts);
+      if (b.lines === lines && !b.merged && (!best || best.lines !== lines)) this.h.onRevised(b, best && best.lines, best && best.m.name);
+    } finally { this.busy--; }
+  }
+
+  // Ask one model, and the next one when it can't answer.
+  async answer(body, want, group) {
+    let not = null, m = want;
+    for (let tries = 0; tries < 4; tries++) {
+      m = want && !tries ? want : this.model(not); if (!m || this.over === 'now') return null;
+      const r = await this.ask(m, body);
+      if (r.lines && !r.lines.length && !want && !not && group.reduce((n, b) => n + b.speech, 0) >= (group.some(b => b.doubt) ? 3 : 0.5) && this.model(m)) { not = m; log(`check: ${m.name} heard nothing, asking again`); continue; }
+      if (r.lines) return { m, lines: r.lines };
+      log(`check: ${m.name} ${r.why}`);
+      if (want || tries === 3) return null;                                              // a third opinion is only worth one attempt
+      if (r.retry === 'offline') { await sleep(1500 * (tries + 1)); if (navigator.onLine === false) await sleep(3000); }
+      else if (r.retry === 'soon') await sleep(500);
+    }
+    return null;
+  }
+
+  body(pcm, draft, before) {
+    const names = nameList(), info = [`The speakers usually talk ${USUAL}, but any language is possible.${this.h.languages ? this.h.languages() : ''}`];
+    if (cfg.topic.trim()) info.push(`Topic of the conversation: ${cfg.topic.trim()}`);
+    if (names.length) info.push(`Names and terms that may come up: ${names.join(', ')}`);
+    if (before.length) info.push(`Said just before (for context only, do not repeat):\n${before.map(l => `- ${l.or || l.en}`).join('\n')}`);
+    info.push(draft ? `Interpreter's draft of this recording: ${draft}` : 'There is no draft for this recording.');
+    return {
+      systemInstruction: { parts: [{ text: CHECK_RULES }] },
+      contents: [{ role: 'user', parts: [{ text: info.join('\n\n') }, { inlineData: { mimeType: 'audio/wav', data: toBase64(wav(pcm)) } }] }],
+      generationConfig: {
+        maxOutputTokens: 2048, responseMimeType: 'application/json',
+        responseSchema: { type: 'ARRAY', items: { type: 'OBJECT', properties: { l: { type: 'STRING' }, o: { type: 'STRING' }, e: { type: 'STRING' } }, required: ['l', 'o', 'e'], propertyOrdering: ['l', 'o', 'e'] } },
+      },
+    };
+  }
+
+  async ask(m, body) {
+    if (m.thinking) body.generationConfig.thinkingConfig = { thinkingLevel: m.thinking }; else delete body.generationConfig.thinkingConfig;
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 12000);
+    try {
+      const r = await fetch(`${API}${m.name}:generateContent`, { method: 'POST', signal: stop.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': this.key }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const e = j.error || {}, msg = e.message || '', t = now();
+        if (r.status === 429) {
+          const d = (e.details || []).find(x => x.retryDelay), daily = /per ?day/i.test(JSON.stringify(e.details || '') + msg);
+          m.until = t + (daily ? 6 * 3600e3 : Math.max(10, parseFloat(d && d.retryDelay) || 30) * 1000);
+          return { why: `limit reached${daily ? ' for today' : ''}` };
+        }
+        if (r.status === 400 && m.thinking && /think/i.test(msg)) { m.thinking = ''; return { why: 'without thinking level' }; }
+        if (r.status >= 500) { m.slips = (m.slips || 0) + 1; if (m.slips > 2) { m.until = t + 60000; m.slips = 0; } return { why: `server error ${r.status}`, retry: 'soon' }; }
+        m.until = t + (r.status === 404 || r.status === 400 ? 1e12 : 300000);
+        return { why: `${r.status} ${msg.slice(0, 160)}` };
+      }
+      const text = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.filter(p => p.text && !p.thought).map(p => p.text).join('');
+      const list = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1) || 'null');
+      if (!Array.isArray(list)) return { why: 'answer was not a list', retry: 'soon' };
+      m.slips = 0;
+      return { lines: list.filter(x => x && typeof x.e === 'string' && x.e.trim()).map(x => ({ lang: lang2(x.l), or: String(x.o || '').trim(), en: x.e.trim() })) };
+    } catch (e) {
+      if (e.name === 'AbortError') return { why: 'took too long', retry: 'soon' };
+      if (e instanceof SyntaxError) return { why: 'answer was cut off', retry: 'soon' };
+      return { why: `not reachable (${e.message})`, retry: 'offline' };
+    } finally { clearTimeout(timer); }
+  }
+
+  // A correction that loses most of a passage, or says more than anyone could in that time, is worse than the live text.
+  // Live text can belong to earlier speech, so an answer that fills the time spoken is fine as well.
+  plausible(lines, group, seconds, draft) {
+    const live = words(draft).length, n = words(lines.map(l => l.en).join(' ')).length, talk = group.reduce((t, b) => t + b.speech, 0);
+    if (!n) return group.every(b => b.speech < 0.5 || b.doubt);
+    if (group.every(b => b.doubt) && n < talk * 0.9) return false;                       // noise that was taken for a word or two
+    return (n >= live * 0.4 - 2 || n >= talk * 1.3) && n <= seconds * 6 + 8;
+  }
+}
+
+// ───────────────────────── what was said, and how it is shown ─────────────────────────
+// A block is one stretch of speech between two pauses. Live text fills it at once, the checked version replaces it.
+class Transcript {
+  constructor() { this.blocks = []; this.cur = null; this.id = 0; this.nodes = new Map(); this.stick = true; this.dirty = false; }
+
+  open(a0, byText = false) {
+    const b = { id: ++this.id, a0: Math.max(0, a0, ...this.blocks.slice(-12).map(x => x.a1)), a1: 0, speech: 0, at: now(), heard: '', english: '', lang: '', lines: null, byText, liveOk: true, firstEnglish: 0, lastText: 0 };
+    this.blocks.push(b); this.cur = b;
+    if (this.blocks.length > 260) for (const old of this.blocks.splice(0, 60)) old.gone = true;
+    return b;
+  }
+  close(a1, endAt) { const b = this.cur; this.cur = null; b.a1 = Math.max(a1, b.a0 + 1); b.endAt = endAt; b.closedAt = now(); return b; }
+
+  // A new start: the earlier text stays on screen, but its place in the recording no longer means anything.
+  fold() { this.cur = null; for (const b of this.blocks) Object.assign(b, { a0: 0, a1: 0, unfinished: false, audited: true, silent: false, past: true }); }
+
+  // Live text trails the voice by two to three seconds, so just after a pause it still belongs to the previous block.
+  owner(delay, grace) {
+    const t = now(), cur = this.cur; let prev = null;
+    for (let i = this.blocks.length - 1; i >= 0; i--) { const b = this.blocks[i]; if (b !== cur && b.a1 && !b.gone) { prev = b; break; } }
+    if (prev && t - prev.endAt > 5000) prev = null;
+    if (!prev || !cur) return cur || prev;
+    if (t < cur.at + delay) return prev;
+    if (t < cur.at + delay + grace && t < prev.endAt + 3800 && !(prev.english && endsSentence(prev.english))) return prev;
+    return cur;
+  }
+  heard(text, lang) { const b = this.owner(500, 0); if (!b) return null; b.lastText = now(); b.heard = join(b.heard, text); if (lang) { b.lang = lang2(lang); if (b.lang !== 'en') b.foreign = b.lang; } this.draw(); return b; }
+  english(text) {
+    const b = this.owner(1200, 1000); if (!b) return null;
+    // One piece can end a sentence and begin the next speaker's.
+    if (this.cur && b !== this.cur && now() > this.cur.at + 1200) {
+      const m = /^([^.!?]*[.!?]+["'”’)]*)(\s+\S[\s\S]*)$/.exec(text);
+      if (m) { this.add(b, m[1]); return this.add(this.cur, m[2]); }
+    }
+    return this.add(b, text);
+  }
+  add(b, text) { b.lastText = now(); b.firstEnglish ||= now(); b.english = join(b.english, text); this.draw(); return b; }
+
+  replace(group, lines) {
+    const z = group[group.length - 1]; Object.assign(group[0], { lines, a1: z.a1, endAt: z.endAt, closedAt: z.closedAt, longer: group.length === 1 && group[0].longer, parts: [...new Set(group.flatMap(b => b.parts || [b]))], audited: false });
+    const end = lines[lines.length - 1], open = t => !!t && t !== '-' && !/[.!?…。？！]["'”’»)\]]*$/.test(t); group[0].unfinished = !!end && (open(end.or) || open(end.en));
+    for (const b of group.slice(1)) { b.merged = true; b.lines = []; }
+    this.draw();
+  }
+  revert(b) { for (const p of b.parts) Object.assign(p, { merged: false, lines: null, done: true, unfinished: false, parts: null }); this.draw(); }
+  // The previous stretch, if it stopped in the middle of a sentence that this one goes on with.
+  unfinishedBefore(b) {
+    for (let i = this.blocks.indexOf(b) - 1; i >= 0; i--) { const x = this.blocks[i]; if (x.gone || x.merged) continue; return x.lines && x.unfinished && b.a0 - x.a1 < 2.5 * SR ? x : null; }
+    return null;
+  }
+  after(b) { for (let i = this.blocks.indexOf(b) + 1; i > 0 && i < this.blocks.length; i++) if (!this.blocks[i].gone && !this.blocks[i].merged) return this.blocks[i]; return null; }
+  last() { for (let i = this.blocks.length - 1; i >= 0; i--) { const b = this.blocks[i]; if (!b.gone && !b.merged) return b; } return null; }
+  // Without a check the live text stands, and words that still arrive late are added to it.
+  keep(b) { b.done = true; this.draw(); }
+  discard(b) { b.gone = true; b.lines = []; this.draw(); }
+
+  view(b, i) {
+    if (b.gone || b.merged) return [];
+    if (b.lines) return b.lines.filter(l => l.lang !== 'en');
+    const en = this.fresh(b, i);
+    const heard = b.heard.trim(), foreign = isForeign(b), tail = heard.length > 190 ? '…' + heard.slice(-180).replace(/^\S*\s/, '') : heard;
+    if (!en.length) return foreign && !b.hollow && !this.known(i, heard) ? [{ en: '', or: tail, lang: b.foreign || b.lang }] : [];
+    if (b.done) {                                                                       // sentence pairs are only made when both sides split alike
+      const or = sentences(heard, true), pair = or.length === en.length;
+      return en.map((e, k) => ({ en: e, or: pair ? or[k] : k === en.length - 1 ? heard : '', lang: b.lang }));
+    }
+    return en.map((e, k) => ({ en: e, or: k === en.length - 1 && foreign ? tail : '', lang: b.lang }));
+  }
+  // Google's live text sometimes runs many seconds late. By then the checked version is on screen, so the late copy is left out.
+  fresh(b, i = this.blocks.indexOf(b)) { return sentences(b.english).filter(e => !this.repeated(b, i, e)); }
+  repeated(b, i, text) {
+    const w = words(text); if (w.length < 3) return false;
+    for (let k = i - 1; k >= 0 && k > i - 25; k--) {
+      const x = this.blocks[k]; if (!x.lines || x.gone || x.merged || b.at - x.closedAt > 30000) continue;
+      if (b.hollow && b.a0 - x.a1 < 12 * SR && x.lines.some(l => overlap(text, l.en) >= 0.45 || chrf(text, l.en) >= 40)) return true;
+      if (w.length < 5 && (k < i - 2 || b.firstEnglish - x.closedAt > 9000)) continue;
+      for (const l of x.lines) { const have = new Set(words(l.en)); if (w.filter(y => have.has(y)).length / w.length >= 0.8) return true; }
+    }
+    return false;
+  }
+  known(i, heard) {                                                                     // the original wording is already on screen
+    for (let k = i - 1; k >= 0 && k > i - 8; k--) { const x = this.blocks[k]; if (x.lines && !x.gone && !x.merged && this.blocks[i].at - x.closedAt < 30000 && x.lines.some(l => chrf(heard, l.or) >= 45)) return true; }
+    return false;
+  }
+  before(b, n = 6) { const i = this.blocks.indexOf(b); return this.blocks.slice(Math.max(0, i - 8), i).flatMap(x => x.gone || x.merged ? [] : x.lines || [{ or: x.heard.trim(), en: x.english.trim() }]).filter(l => l.en || l.or).slice(-n); }
+
+  draw() { if (this.dirty) return; this.dirty = true; (document.hidden ? setTimeout : requestAnimationFrame)(() => { this.dirty = false; this.paint(); }); }
+  paint() {
+    const root = $('lines'), want = [];
+    this.blocks.forEach((b, i) => this.view(b, i).forEach((l, k) => want.push([`${b.id}.${k}`, l])));
+    const show = want.slice(-160), keys = new Set(show.map(w => w[0]));
+    for (const [k, n] of this.nodes) if (!keys.has(k)) { n.remove(); this.nodes.delete(k); }
+    show.forEach(([k, l], i) => {
+      let n = this.nodes.get(k);
+      if (!n) { n = document.createElement('div'); n.className = 'ln'; n.innerHTML = '<div class="en"></div><div class="or"><b></b><span></span></div>'; this.nodes.set(k, n); }
+      if (root.children[i] !== n) root.insertBefore(n, root.children[i] || null);
+      const [en, or] = n.children, tag = l.lang ? l.lang.slice(0, 3).toUpperCase() : '';
+      if (en.textContent !== l.en) en.textContent = l.en;
+      if (or.lastChild.textContent !== l.or) or.lastChild.textContent = l.or;
+      if (or.firstChild.textContent !== tag) or.firstChild.textContent = tag;
+      or.hidden = !l.or; or.firstChild.hidden = !tag;
+      n.classList.toggle('now', i === show.length - 1);
+    });
+    if (show.length) { $('hint').hidden = true; $('setup').hidden = true; }
+    const v = $('view'); if (this.stick) v.scrollTop = v.scrollHeight;
+    $('latest').hidden = this.stick || !show.length;
+  }
+}
+
+// ───────────────────────── spoken translation ─────────────────────────
+class Player {
+  constructor() { this.ctx = null; this.at = 0; this.on = new Set(); }
+  play(part) {
+    if (!this.ctx) this.ctx = newContext(0);
+    const c = this.ctx; if (c.state !== 'running') c.resume().catch(() => {});
+    const rate = +(/rate=(\d+)/.exec(part.mimeType || '') || [0, 24000])[1], bytes = fromBase64(part.data), n = bytes.length >> 1; if (!n) return;
+    const v = new DataView(bytes.buffer, bytes.byteOffset), buf = c.createBuffer(1, n, rate), ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) ch[i] = v.getInt16(2 * i, true) / 32768;
+    if (this.at - c.currentTime > 9) this.stop();                                         // hopelessly behind: skip to the latest
+    const s = c.createBufferSource(); s.buffer = buf; s.connect(c.destination);
+    s.playbackRate.value = this.at - c.currentTime > 3 ? 1.12 : 1;                        // a little faster to catch up
+    const t = Math.max(c.currentTime + 0.06, this.at); s.start(t); this.at = t + buf.duration / s.playbackRate.value;
+    this.on.add(s); s.onended = () => this.on.delete(s);
+  }
+  stop() { for (const s of this.on) { try { s.onended = null; s.stop(); } catch {} } this.on.clear(); this.at = 0; }
+  close() { this.stop(); if (this.ctx) this.ctx.close().catch(() => {}); this.ctx = null; }
+}
+
+// ───────────────────────── the session: microphone → live text → checked text ─────────────────────────
+const tr = new Transcript(), player = new Player();
+let ses = null, lastSound = null, wake = null;
+
+class Session {
+  constructor(key) {
+    tr.fold();
+    this.vad = new Vad(); this.gain = new AutoGain(); this.rec = new Recent(); lastSound = this.rec;
+    this.acc = new Float32Array(SR / 10); this.n = 0; this.count = 0; this.loud = []; this.wait = []; this.missed = []; this.doubts = this.doubtFrom = 0; this.deafAt = this.shaky = -1e9; this.gap = false; this.paused = false; this.lang = '';
+    this.live = new Live(key, {
+      onState: s => {
+        if (s !== 'ready') this.gap = true;
+        else if (this.gap && this.count) { this.gap = false; this.shaky = now() + 5000; }
+        if (s !== 'ready' && tr.cur) tr.cur.liveOk = false;
+        status();
+      },
+      alone: () => cfg.check !== 'on' || !this.check.model(),
+      onGap: () => { if (tr.cur) tr.cur.liveOk = false; for (const b of this.wait) b.liveOk = false; },
+      onHeard: (t, l) => { this.need(); const b = tr.heard(t, l); if (b && b.lang) this.lang = b.lang; status(); },
+      onEnglish: t => { this.need(); tr.english(t); },
+      onVoice: p => { if (cfg.speak === 'on') player.play(p); },
+      onFatal: (kind, msg) => { this.broken = kind; status(); fatal(kind, msg); },
+    });
+    this.check = new Checker(key, {
+      audio: (a, b) => this.rec.slice(a, b),
+      before: b => tr.before(b), unfinished: b => tr.unfinishedBefore(b),
+      next: b => tr.after(b), live: g => ({ en: g.map(b => tr.fresh(b).join(' ')).join(' ').trim(), or: g.map(b => b.heard).join(' ').trim() }),
+      draft: g => g.map(b => tr.fresh(b).join(' ')).join(' ').trim(),
+      languages: () => {
+        const n = {}; for (const b of tr.blocks.slice(-40)) for (const l of b.lines || []) if (l.lang) n[l.lang] = (n[l.lang] || 0) + 1;
+        const list = Object.entries(n).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([k, c]) => `${langName(k) || k} (${c})`);
+        return list.length ? ` Sentences so far: ${list.join(', ')}.` : '';
+      },
+      onChecked: (g, lines, info) => {
+        tr.replace(g, lines); g[0].by = info.model; this.report(g, info);
+        // Cut off in mid-sentence, and the rest was looked at separately in the meantime: once more, together.
+        const next = tr.after(g[g.length - 1]);
+        if (g[0].unfinished && next && next.a1 && next.asked && !next.again && this.check.budget >= 2 && next.a0 - g[0].a1 < 2.5 * SR) { next.again = true; this.check.add(next); }
+        if (!g.every(b => b.doubt)) return;
+        if (lines.length) {                                                                     // Google’s session is deaf: get a new one, and look again at what it passed over
+          this.doubts = this.doubtFrom = 0; this.deafAt = now(); this.live.renew('speech went unnoticed');
+          for (const b of tr.blocks.slice(-14)) if (b.silent && b.gone && now() - b.endAt < 60000) { b.silent = b.gone = false; b.lines = null; b.asked = b.doubt = true; this.check.add(b); }
+        }
+        else this.doubtFrom = now() + Math.min(15000 * 2 ** this.doubts++, 240000);              // only noise: ask less often
+      },
+      onRevised: (b, lines, by) => { log(`#${b.id} revised`); if (!lines) return tr.revert(b); b.lines = lines; b.by = by; tr.draw(); },
+      onSkip: (g, why) => {
+        for (const b of g) {
+          if (b.lines) continue;
+          b.why = why; b.hollow = why === 'nobody heard';                                    // then its live text may belong to what was said before
+          // No answer, usually because there was no connection: try again in a few seconds. Until then the live text stands.
+          const again = !b.doubt && b.speech >= 0.5 && (why === 'no answer' || (!b.english && why !== 'live text was confirmed'));
+          if (again && (b.tries = (b.tries || 0) + 1) < (/^no answer|limit/.test(why) ? 8 : 3)) { b.next = now() + (/limit/.test(why) ? 6000 : 1500 * b.tries); this.missed.push(b); }
+          else this.wait.push(b);
+        }
+      },
+    });
+    this.timer = setInterval(() => this.tick(), 200);
+  }
+
+  liveOk() { return this.live.state === 'ready' && now() > this.shaky; }                 // right after an interruption the live text lags behind
+  // Text without a detected voice (very quiet speech): make a place for it, covering the last few seconds.
+  need() { if (!tr.owner(0, 0)) tr.open(this.count - 4 * SR, true).liveOk = this.liveOk(); }
+
+  samples(x) {
+    for (let i = 0; i < x.length;) {
+      const k = Math.min(x.length - i, 320 - this.n % 320); this.acc.set(x.subarray(i, i + k), this.n); this.n += k; i += k;
+      if (this.n % 320 === 0) this.frame(this.acc.subarray(this.n - 320, this.n));
+      if (this.n === this.acc.length) {
+        const pcm = this.gain.run(this.acc, this.vad.active); this.n = 0;
+        this.rec.push(pcm); this.live.send(pcm);
+      }
+    }
+  }
+
+  frame(x) {
+    const on = this.vad.frame(x), t = this.count += x.length; let b = tr.cur;
+    this.loud.push(this.vad.db); if (this.loud.length > 250) this.loud.shift();
+    if (!b) { if (on) { b = tr.open(t - 2 * SR); b.liveOk = this.liveOk(); } return; }     // two seconds of run-up, so soft words in between are heard too
+    if (on) { b.speech += 0.02; b.byText = false; }
+    const dur = (t - b.a0) / SR, sil = this.vad.silence;
+    const pause = b.speech < 0.3 ? 0.8 : dur < 3 ? 0.9 : dur < 7 ? 0.7 : dur < 12 ? 0.5 : 0.32;
+    if (!b.byText && sil >= pause) this.shut(t, sil);                                      // with the whole pause, so no soft word ending is cut off
+    else if (dur >= 20) this.cut(3, 0.2);                                                 // no pause at all
+  }
+
+  // Close a block at the calmest moment between two points in time (seconds ago) and go on with the next one.
+  cut(from, to) {
+    const l = this.loud, n = l.length, k = 5; let best = Infinity, at = n - 1;
+    for (let i = Math.max(k, n - Math.round(from * 50)); i < n - Math.max(k, Math.round(to * 50)); i++) {
+      let s = 0; for (let j = i - k; j <= i + k; j++) s += l[j];
+      if (s < best) { best = s; at = i; }
+    }
+    const ago = (n - at) / 50, a = this.count - ago * SR; this.shut(a, ago);
+    const b = tr.open(a); b.at = now() - ago * 1000; b.liveOk = this.liveOk(); b.speech = this.vad.active ? ago : 0;
+  }
+  audit(t) { for (const b of tr.blocks.slice(-10)) if (b.lines && b.lines.length && !b.merged && !b.gone && !b.audited && !b.flying && t - b.endAt > 5000) this.check.audit(b); }
+  again(t) {
+    if (!this.missed.length || navigator.onLine === false) return;
+    const list = this.missed; this.missed = [];
+    for (const b of list) {
+      if (b.lines) continue;
+      if (t < b.next) this.missed.push(b);
+      else if (b.a0 > this.rec.total - 140 * SR) this.check.add(b); else this.wait.push(b);      // the sound is only kept that long
+    }
+  }
+  shut(a1, ago) { this.wait.push(tr.close(a1, now() - ago * 1000)); this.settle(); }
+
+  // Decide what happens to finished blocks: check them, keep the live text, or drop noise and English.
+  settle(final = false) {
+    const t = now(), list = this.wait; this.wait = [];
+    for (const b of list) {
+      const foreign = b.english.trim() || isForeign(b);
+      if (!b.asked && (cfg.check === 'on' ? foreign || (!b.liveOk && b.speech >= 0.5) : !b.liveOk && (foreign || b.speech >= 0.5))) { b.asked = true; this.check.add(b); }       // switched off, it still mends sentences that an interruption tore apart
+      else if (cfg.check === 'on' && !b.asked && !foreign && !b.heard && b.speech >= 0.1 && tr.unfinishedBefore(b)) { b.asked = b.doubt = true; this.check.add(b); }
+      else if (foreign && (final || t - b.endAt > 3200)) { tr.keep(b); this.report([b], { why: b.why || 'switched off' }); }
+      else if (!foreign && !b.heard && cfg.check === 'on' && !b.asked && b.speech >= (b.at < this.deafAt + 3000 ? 0.3 : 0.8) && t > this.doubtFrom && (final || t - b.endAt > 2600)) { b.asked = b.doubt = true; this.check.add(b); }
+      else if (!foreign && (final || t - b.endAt > 6000)) { tr.discard(b); b.silent = !b.heard && b.speech >= 0.3; if (b.speech >= 0.5) log(`#${b.id} left out, ${b.speech.toFixed(1)} s: ${b.heard ? 'English: ' + b.heard.trim() : b.why || 'nothing understood'}`); }
+      else this.wait.push(b);
+    }
+  }
+
+  report(g, info) {
+    const b = g[0], first = b.firstEnglish ? `${((b.firstEnglish - b.at) / 1000).toFixed(1)} s` : 'none';
+    log(`#${b.id} ${(b.a0 / SR).toFixed(1)}–${(g[g.length - 1].a1 / SR).toFixed(1)} s · first English after ${first}${info.ms ? ` · checked ${((now() - g[g.length - 1].endAt) / 1000).toFixed(1)} s after the pause (${info.model})` : ` · not checked: ${info.why}`}` +
+      `\n   heard: ${g.map(x => x.heard).join(' ').trim() || '-'}\n   live:  ${g.map(x => x.english).join(' ').trim() || '-'}` + (info.ms ? `\n   final: ${(b.lines || []).map(l => `${l.lang}: ${l.or} → ${l.en}`).join(' | ') || '-'}` : ''));
+  }
+
+  tick() {
+    const b = tr.cur, t = now();
+    if (b && b.byText && !this.vad.active && t - b.lastText > 1500) this.shut(this.count, 1.5);
+    // With music, many voices or a fast talker there is no silence to go by. Google's text shows where a sentence ended,
+    // about two seconds after it was spoken.
+    else if (b && !b.byText && b.speech > 5 && this.vad.active && t - b.lastText > 500 && t - b.lastText < 1500 && endsSentence(b.english)) this.cut((t - b.lastText) / 1000 + 3, (t - b.lastText) / 1000 + 0.8);
+    // A sentence that stops half-way with nothing after it may only have become too quiet: listen on for two more seconds.
+    const l = tr.cur ? null : tr.last();
+    if (l && l.lines && l.unfinished && !l.longer && t - l.endAt > 2400 && t - l.endAt < 9000 && this.check.budget >= 2 && words(l.lines[l.lines.length - 1].en).length > 2) {
+      l.longer = true; l.a1 = Math.min(this.count, l.a1 + 2.2 * SR); this.check.add(l);
+    }
+    this.again(t); this.audit(t); this.settle(); this.check.pump(); this.live.tick(this.vad.active);
+    $('go').style.setProperty('--lvl', this.paused ? 0 : clamp((this.vad.db + 62) / 45, 0, 1).toFixed(2));
+    status();
+  }
+
+  async end() {
+    if (tr.cur) { if (tr.cur.speech >= 0.3 || tr.cur.english || tr.cur.heard) this.shut(this.count, 0); else tr.discard(tr.close(this.count, now())); }
+    await this.live.finish(); this.again(Infinity); this.settle(true); this.audit(Infinity);
+    const t = now(), left = () => this.check.busy || this.check.queue.length || (this.missed.length && navigator.onLine !== false && this.check.model());
+    while (left() && now() - t < 9000) { this.again(now()); this.settle(true); this.check.pump(); await sleep(100); }
+    this.check.over = 'now'; clearInterval(this.timer);
+    for (const b of [...this.check.queue.splice(0), ...this.missed.splice(0), ...this.wait.splice(0)]) if (!b.lines && !b.gone) tr.keep(b);
+  }
+}
+
+// ───────────────────────── screen ─────────────────────────
+let phase = 'idle';                                                                   // idle · starting · on · ending
+let note = null;                                                                      // a message that stays until the next start
+
+function status() {
+  let text = 'Ready', dot = 'ok';
+  if (note) [text, dot] = [note, 'bad'];
+  else if (!cfg.key) [text, dot] = ['Not set up yet', ''];
+  else if (phase === 'starting') [text, dot] = ['Starting…', 'busy'];
+  else if (phase === 'ending') [text, dot] = ['Finishing the last sentence…', 'busy'];
+  else if (phase === 'on' && ses) {
+    const s = ses.live.state, talking = ses.vad.active || (tr.cur && now() - tr.cur.lastText < 1200), name = langName(ses.lang);
+    if (ses.paused) [text, dot] = ['The iPhone has paused the microphone', 'warn'];
+    else if (s === 'offline') [text, dot] = ['No internet. Still recording', 'warn'];
+    else if (s === 'reconnecting') [text, dot] = ['Reconnecting. Still recording', 'warn'];
+    else if (s === 'limited') [text, dot] = [cfg.check === 'on' && ses.check.model() ? 'Google’s limit reached. Translating after each pause' : 'Google’s limit reached. Trying again every half minute', 'warn'];
+    else if (s === 'connecting') [text, dot] = ['Connecting…', 'busy'];
+    else if (talking) [text, dot] = [tr.cur && tr.cur.heard && isEnglish(tr.cur.heard, tr.cur.lang) ? 'English, no translation needed' : name && name !== 'English' ? `Hearing ${name}` : 'Hearing speech', 'hear'];
+    else [text, dot] = ['Listening', 'ok'];
+  }
+  if ($('status').textContent !== text) $('status').textContent = text;
+  if ($('dot').className !== dot) $('dot').className = dot;
+}
+function screen() {
+  const empty = !tr.blocks.some((b, i) => tr.view(b, i).length);
+  $('setup').hidden = !!cfg.key || !empty; $('hint').hidden = !cfg.key || !empty;
+  $('goText').textContent = { idle: 'Start listening', starting: 'Starting…', on: 'Stop', ending: 'Finishing…' }[phase];
+  $('go').classList.toggle('on', phase === 'on' || phase === 'ending');
+  $('go').disabled = !cfg.key || phase === 'starting' || phase === 'ending' || testing;
+  status();
+}
+
+const WHY = {
+  key: 'Google doesn’t accept the key',
+  region: 'Google doesn’t offer this in the country you’re in',
+  setup: 'Google refused the connection. Copy the log for Claude',
+  quota: 'Google’s limit for today is reached',
+  model: 'Google doesn’t offer the translator for this key',
+  server: 'Google’s service has a problem. Try again in a minute',
+  offline: 'No internet connection',
 };
+function fatal(kind, message) {
+  note = WHY[kind] || message; stop(true);
+  if (kind === 'key') { openSettings(); $('say2').textContent = `${WHY.key}. Google’s answer: ${message}`; $('say2').className = 'say bad'; }
+}
 
-// Newest model first; fall back if the account or API doesn't accept it yet.
-let GEMINI_ATTEMPTS = [
-  { model: 'gemini-4-live-translate', instructions: true },
-  { model: 'gemini-4-live-translate', instructions: false },
-  { model: 'gemini-3.5-live-translate-preview', instructions: false },
-];
-function geminiInstructions() {
-  const names = cfg.gloss.split('\n').map(l => l.split(':')[0].trim()).filter(Boolean);
-  return 'You are interpreting for Kevin, an English speaker living in Zagreb, Croatia, who works at Rimac (an electric-vehicle technology company). ' +
-    'Translate everything into natural English. Keep names of people, places and companies exactly as spoken' +
-    (names.length ? `; these names are likely: ${names.join(', ')}.` : '.');
-}
-let gem = null; // { session, ctx, stream, proc, src, playAt, item, closedByUs }
-function b64FromInt16(int16) {
-  const bytes = new Uint8Array(int16.buffer); let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-function playPcm24(b64) {
-  if (!gem || cfg.gvoice !== 'gemini' || cfg.speak !== 'on') return;
-  const bin = atob(b64), n = bin.length >> 1, buf = gem.ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
-  const src = gem.ctx.createBufferSource(); src.buffer = buf; src.connect(gem.ctx.destination);
-  const t = Math.max(gem.ctx.currentTime + 0.02, gem.playAt); src.start(t); gem.playAt = t + buf.duration;
-}
-function gemItem() {
-  if (!gem.item) {
-    const id = ++seq, el = document.createElement('div'); el.dataset.id = id;
-    gem.item = { id, el, lang: '', audio: { length: 0 }, original: '', english: '', startedAt: performance.timeOrigin + performance.now() };
-    items.set(id, gem.item);
+const mic = new Mic({
+  onSamples: x => ses && ses.samples(x),
+  onPaused: p => { if (ses && ses.paused !== p) { ses.paused = p; log(p ? 'mic: paused' : 'mic: running'); status(); } },
+  onLost: e => { note = e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in iPhone Settings, Apps, Safari' : 'The microphone stopped. Tap Start again'; stop(true); },
+});
+
+async function keepAwake() { try { if (!wake || wake.released) wake = await navigator.wakeLock.request('screen'); } catch {} }
+
+async function start() {
+  if (phase !== 'idle' || !cfg.key || testing) return;
+  note = null; phase = 'starting'; tr.stick = true; screen(); keepAwake();
+  log(`start v${VERSION}, names ${nameList().length}, check ${cfg.check}, speak ${cfg.speak}`);
+  const mine = ses = new Session(cfg.key);                                            // connects while the microphone opens
+  try { await mic.open(); }
+  catch (e) {
+    log(`mic: ${e.name} ${e.message}`);
+    mine.live.kill(); mine.check.over = 'now'; clearInterval(mine.timer); mic.stop(); ses = null; phase = 'idle';
+    note = e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in iPhone Settings, Apps, Safari' : e.name === 'NotFoundError' ? 'No microphone found' : `The microphone didn’t start (${e.name})`;
+    return screen();
   }
-  return gem.item;
-}
-function gemFinish() {
-  const it = gem && gem.item; if (!it) return; gem.item = null; clearTimeout(gem.splitTimer);
-  it.done = true; it.latency = Math.max(0, (it.firstOutAt || 0) - (it.lastInAt || it.firstOutAt || 0));
-  if (!it.english.trim() && !it.original.trim()) { it.el.remove(); items.delete(it.id); return; }
-  if (!it.english.trim()) { it.skip = true; }
-  render(it);
-  const lag = it.firstInAt && it.firstOutAt ? ((it.firstOutAt - it.firstInAt) / 1000).toFixed(1) + 's' : '?';
-  log(`[#${it.id}] ${it.lang || '?'} gemini · first English ${lag} after first words heard\n   orig: ${it.original}\n   en:   ${it.english}`);
-  if (cfg.gvoice === 'iphone' && it.english.trim()) say(it);
-}
-async function startGemini() {
-  if (!cfg.gkey) { setStatus('Add your Gemini API key in ⚙︎ first', 'err'); $('settings').showModal(); return; }
-  let stream;
-  // Echo cancellation on: otherwise the mic can hear Gemini's own English and feed it back in.
-  try { stream = await openMic({ echo: true }); } catch (e) { setStatus('Microphone blocked', 'err'); log(`[mic] ${e.message}`); return; }
-  const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC(); await ctx.resume();
-  gem = { ctx, stream, playAt: 0, item: null, closedByUs: false, ws: null, ready: false };
-  listening = true; $('go').textContent = 'Stop'; $('go').classList.add('on');
-  setStatus('Connecting to Gemini…', 'busy');
-  const outRoute = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).some(d => /airpods|headphone|bluetooth/i.test(d.label)) ? 'headphones connected' : 'no headphones detected (phone speaker)';
-  log(`[mic] ${stream.getAudioTracks()[0]?.label} @ ${ctx.sampleRate} Hz · ${outRoute} · echo cancellation on`);
-  navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {});
-  try {
-    const live = await listLiveModels(cfg.gkey);
-    const tr = live.filter(m => /translate/.test(m)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-    log(`[gemini] translate models for this key: ${tr.join(', ') || 'none'}`);
-    if (tr.length) { GEMINI_ATTEMPTS = []; for (const m of tr) { if (cfg.gctx === 'on') GEMINI_ATTEMPTS.push({ model: m, instructions: true }); GEMINI_ATTEMPTS.push({ model: m, instructions: false }); } }
-  } catch (e) { log(`[gemini] key check failed: ${e.message}`); stopGemini(`Gemini: ${e.message}`); return; }
-  gem.attempt = 0;
-
-  // Direct WebSocket to the Live API (no SDK), so every step and error is visible in the log.
-  const connect = () => {
-    if (!gem) return;
-    const at = GEMINI_ATTEMPTS[gem.attempt], myAttempt = gem.attempt;
-    gem.ready = false;
-    log(`[gemini] connecting ${at.model}${at.instructions ? ' + context' : ''}`);
-    const url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(cfg.gkey);
-    let ws;
-    try { ws = new WebSocket(url); } catch (e) { log(`[gemini] socket failed ${e.message}`); stopGemini('Gemini: could not open connection'); return; }
-    gem.ws = ws;
-    ws.onopen = () => {
-      log('[gemini] socket open, sending setup');
-      const setup = { model: 'models/' + at.model,
-        generationConfig: { responseModalities: ['AUDIO'], translationConfig: { targetLanguageCode: 'en', echoTargetLanguage: false } },
-        inputAudioTranscription: {}, outputAudioTranscription: {} };
-      if (at.instructions) setup.systemInstruction = { parts: [{ text: geminiInstructions() }] };
-      ws.send(JSON.stringify({ setup }));
-    };
-    ws.onmessage = async ev => {
-      if (!gem || gem.ws !== ws) return;
-      let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch { log('[gemini] unreadable message'); return; }
-      gem.msgs = (gem.msgs || 0) + 1;
-      if (gem.msgs <= 6) log(`[gemini] message ${gem.msgs}: ${Object.keys(m).join(',')}${m.serverContent ? ' / ' + Object.keys(m.serverContent).join(',') : ''}`);
-      if (m.error) log(`[gemini] server error: ${JSON.stringify(m.error).slice(0, 200)}`);
-      if (m.setupComplete) { gem.ready = true; gem.reconnects = 0; log(`[gemini] ready (${at.model}${at.instructions ? ' + context' : ''})`); setStatus('Listening · Gemini (any language)', 'listen'); return; }
-      if (m.goAway) log(`[gemini] server will close soon (${m.goAway.timeLeft || ''})`);
-      const sc = m.serverContent; if (!sc) return;
-      const now = performance.timeOrigin + performance.now();
-      clearTimeout(gem.splitTimer);
-      gem.splitTimer = setTimeout(() => { if (gem && gem.item) { gemFinish(); setStatus('Listening · Gemini (any language)', 'listen'); } }, 1600);
-      if (sc.inputTranscription?.text) {
-        const it = gemItem(); it.original += sc.inputTranscription.text; it.lastInAt = now; it.firstInAt ||= now;
-        if (sc.inputTranscription.languageCode) it.lang = sc.inputTranscription.languageCode.slice(0, 2);
-        render(it); setStatus('Hearing speech…', 'speech');
-      }
-      if (sc.outputTranscription?.text) { const it = gemItem(); it.english += sc.outputTranscription.text; it.firstOutAt ||= now; render(it); }
-      for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) playPcm24(p.inlineData.data);
-      if (sc.turnComplete || sc.generationComplete) { gemFinish(); setStatus('Listening · Gemini (any language)', 'listen'); }
-    };
-    ws.onerror = () => log('[gemini] socket error');
-    ws.onclose = e => {
-      log(`[gemini] closed ${e.code} ${e.reason || '(no reason given)'}`);
-      if (!gem || gem.ws !== ws || gem.closedByUs || !listening) return;
-      if (/api key|permission|quota|exceed|billing/i.test(e.reason || '')) { stopGemini(`Gemini: ${e.reason}`); return; }
-      if (!gem.ready && gem.attempt < GEMINI_ATTEMPTS.length - 1) { gem.attempt++; setTimeout(connect, 300); return; }
-      if (!gem.ready) { stopGemini(`Gemini refused: ${e.reason || 'code ' + e.code}`); return; }
-      if ((gem.reconnects = (gem.reconnects || 0) + 1) > 5) { stopGemini('Gemini keeps disconnecting — see log'); return; }
-      setStatus('Reconnecting…', 'busy'); setTimeout(connect, 800); // sessions end after a while; reconnect
-    };
-  };
-  connect();
-
-  // Stream the mic as 16 kHz 16-bit PCM in ~100 ms chunks.
-  const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(2048, 1, 1);
-  const r = ctx.sampleRate / 16000; let pend = [], pendLen = 0;
-  proc.onaudioprocess = e => {
-    if (!gem || !gem.ws || !gem.ready || gem.ws.readyState !== 1) return;
-    // Resample to 16 kHz by averaging each source span (acts as a low-pass, avoids aliasing distortion).
-    const x = e.inputBuffer.getChannelData(0), n = Math.floor(x.length / r), out = new Int16Array(n);
-    let sq = 0;
-    for (let i = 0; i < n; i++) {
-      const a = Math.floor(i * r), b = Math.min(x.length, Math.floor((i + 1) * r)); let acc = 0;
-      for (let j = a; j < b; j++) acc += x[j];
-      const v = acc / Math.max(1, b - a); sq += v * v; out[i] = Math.max(-1, Math.min(1, v)) * 32767;
-    }
-    $('level').style.width = Math.min(100, Math.sqrt(sq / n) * 900) + '%';
-    pend.push(out); pendLen += n;
-    if (pendLen >= 1600) {
-      const all = new Int16Array(pendLen); let o = 0; for (const p of pend) { all.set(p, o); o += p.length; }
-      pend = []; pendLen = 0;
-      gem.ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64FromInt16(all), mimeType: 'audio/pcm;rate=16000' } } }));
-      gem.sent = (gem.sent || 0) + 1;
-      if (gem.sent === 1 || gem.sent % 50 === 0) log(`[gemini] audio chunks sent: ${gem.sent} (level ${Math.sqrt(sq / n).toFixed(3)})`);
-    }
-  };
-  src.connect(proc); proc.connect(ctx.destination);
-  Object.assign(gem, { src, proc });
-}
-function stopGemini(reason) {
-  const g = gem; gem = null; listening = false;
-  log(`[gemini] stopped ${reason ? '— ' + reason : 'by you'} (sent ${g?.sent || 0} audio chunks, got ${g?.msgs || 0} messages)`);
-  if (g) {
-    g.closedByUs = true;
-    try { g.ws && g.ws.close(); } catch {}
-    try { g.proc && g.proc.disconnect(); g.src && g.src.disconnect(); } catch {}
-    g.stream && g.stream.getTracks().forEach(t => t.stop());
-    try { g.ctx.close(); } catch {}
-  }
-  try { wakeLock && wakeLock.release(); } catch {} wakeLock = null;
-  $('go').textContent = 'Start listening'; $('go').classList.remove('on'); $('level').style.width = '0';
-  if (reason) setStatus(reason, 'err'); else setStatus('Stopped', 'ready');
+  if (phase !== 'starting' || ses !== mine) return;                                    // stopped or failed meanwhile
+  phase = 'on'; screen();
 }
 
-// ---------- language buttons ----------
-function drawLangBar() {
-  if (cfg.engine === 'gemini') { $('langbar').innerHTML = '<button class="on" disabled>AUTO · any language → English</button>'; return; }
-  const opts = cfg.engine === 'apple' ? ['de', 'hr', 'ko'] : ['', 'de', 'hr', 'ko'];
-  if (cfg.engine === 'apple' && !cfg.force) cfg.force = 'de';
-  $('langbar').innerHTML = opts.map(l => `<button data-l="${l}" class="${cfg.force === l ? 'on' : ''}">${l ? NAMES[l] : 'AUTO'}</button>`).join('');
+async function stop(now_ = false) {
+  if (!ses || phase === 'ending') return;
+  const s = ses; phase = 'ending'; screen(); mic.stop();
+  try { if (wake) wake.release(); } catch {} wake = null;
+  if (now_) { s.live.kill(); player.stop(); }
+  await s.end();
+  log('stopped'); if (ses === s) ses = null; phase = 'idle'; $('go').style.setProperty('--lvl', 0); screen();
 }
-$('langbar').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
-  cfg.force = b.dataset.l; store.set('force', cfg.force); $('force').value = cfg.force; drawLangBar();
-  log(`[lang] ${cfg.force || 'auto'}`);
-  if (listening && rec) { appleLang = cfg.force || 'de'; try { rec.abort(); } catch {} rec.lang = LOCALE[appleLang]; setStatus(`Listening (fast, ${NAMES[appleLang]})`, 'listen'); }
-};
+$('go').onclick = () => phase === 'on' ? stop() : start();
 
-// ---------- settings dialog ----------
-async function refreshMics() {
-  try {
-    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
-    $('mic').innerHTML = '<option value="phone">iPhone microphone</option><option value="">Whatever iOS picks (AirPods if connected)</option>' + devs.filter(d => !/iphone|built-in|internal/i.test(d.label)).map(d => `<option value="${d.deviceId}">${esc(d.label || 'Microphone')}</option>`).join('');
-    $('mic').value = cfg.mic;
-  } catch {}
+$('view').addEventListener('scroll', () => { const v = $('view'); tr.stick = v.scrollHeight - v.scrollTop - v.clientHeight < 60; $('latest').hidden = tr.stick; }, { passive: true });
+$('latest').onclick = () => { tr.stick = true; tr.draw(); };
+
+// ───────────────────────── coming back from the background, network and headphone changes ─────────────────────────
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = now(); return; }
+  if (phase === 'on' && ses) {
+    keepAwake(); mic.back(); const away = now() - hiddenAt;
+    if (away > 15000) ses.live.renew('back after a break');
+    log(`back after ${(away / 1000).toFixed(0)} s`);
+  } else checkUpdate();
+});
+window.addEventListener('online', () => { if (ses && !ses.live.active) { log('internet is back'); clearTimeout(ses.live.timer); ses.live.fails = 0; ses.live.open('internet is back'); } });
+window.addEventListener('offline', () => { log('internet is gone'); if (ses) ses.live.cut(); });
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) { let d; navigator.mediaDevices.addEventListener('devicechange', () => { clearTimeout(d); d = setTimeout(() => phase === 'on' && mic.devicesChanged(), 1200); }); }
+window.addEventListener('error', e => log(`error: ${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`));
+window.addEventListener('unhandledrejection', e => log(`error: ${(e.reason && e.reason.message) || e.reason}`));
+
+// ───────────────────────── settings ─────────────────────────
+function openSettings() {
+  $('key2').value = cfg.key; $('topic').value = cfg.topic; $('names').value = cfg.names;
+  $('check').checked = cfg.check === 'on'; $('speak').checked = cfg.speak === 'on'; $('voice').value = cfg.voice; $('mic').value = cfg.mic;
+  $('test').disabled = !cfg.key || phase !== 'idle'; $('hear').disabled = !lastSound || lastSound.total < SR;
+  if (!$('settings').open) $('settings').showModal();
 }
-$('gear').onclick = () => { refreshMics(); $('settings').showModal(); };
-$('close').onclick = () => $('settings').close();
+$('gear').onclick = openSettings;
+$('done').onclick = () => $('settings').close();
+$('settings').addEventListener('click', e => { if (e.target === $('settings')) $('settings').close(); });
 $('settings').addEventListener('close', () => {
-  const langs = [...$('langs').querySelectorAll('input:checked')].map(c => c.value);
-  const reloadModel = $('model').value !== cfg.model || $('device').value !== cfg.device;
-  const engineChanged = $('engine').value !== cfg.engine || $('force').value !== cfg.force || $('gkey').value.trim() !== cfg.gkey;
-  const micChanged = $('mic').value !== cfg.mic;
-  if ($('gloss').value !== cfg.gloss) { cfg.gloss = $('gloss').value; store.set('gloss', cfg.gloss); sendGlossary(); }
-  Object.assign(cfg, { gctx: $('gctx').value, gkey: $('gkey').value.trim(), gvoice: $('gvoice').value, engine: $('engine').value, model: $('model').value, device: $('device').value, speak: $('speak').value, sens: $('sens').value, force: $('force').value, mic: $('mic').value, langs: langs.length ? langs : ['de'] });
-  for (const k of ['gctx', 'gkey', 'gvoice', 'engine', 'model', 'device', 'speak', 'sens', 'force']) store.set(k, cfg[k]);
-  store.set('mic2', cfg.mic);
-  store.set('langs', cfg.langs.join(','));
-  if (cfg.speak !== 'on') { speechSynthesis.cancel(); speakQueue = []; }
-  drawLangBar();
-  if (reloadModel && cfg.engine === 'whisper') { whisperRequested = true; loadModel(); }
-  ensureWhisper();
-  if ((micChanged || engineChanged) && listening) { stop(); setTimeout(start, 300); }
-});
-$('voice').onchange = () => { store.set('voice', $('voice').value); pickVoice(); };
-$('testVoice').onclick = () => {
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance('Hi Kevin. This is how your translations will sound.');
-  if (voice) { u.voice = voice; u.lang = voice.lang; } speechSynthesis.speak(u);
-};
-$('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText($('log').value); } catch { $('log').removeAttribute('readonly'); $('log').select(); document.execCommand('copy'); $('log').setAttribute('readonly', ''); }
-  $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy log', 1500);
-};
-$('go').onclick = () => listening ? stop() : start();
-document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState === 'visible' && listening) {
-    try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
-    if (ctx && ctx.state !== 'running') { try { await ctx.resume(); } catch {} }
-    if (!stream || stream.getAudioTracks().every(t => t.readyState === 'ended')) { log('[mic] interrupted by iOS — restarting'); stop(); start(); }
-  }
+  const next = { topic: $('topic').value.trim(), names: $('names').value.trim(), check: $('check').checked ? 'on' : 'off', speak: $('speak').checked ? 'on' : 'off', voice: $('voice').value, mic: $('mic').value };
+  const changed = k => next[k] !== cfg[k], reconnect = ['topic', 'names', 'voice'].some(changed), remic = changed('mic') || changed('speak');
+  Object.assign(cfg, next);
+  store.set('topic', cfg.topic); store.set('names', cfg.names); store.set('check', cfg.check); store.set('speak', cfg.speak); store.set('voice2', cfg.voice); store.set('mic3', cfg.mic);
+  if (cfg.speak !== 'on') player.stop();
+  if (reconnect) { profileAt = 0; if (ses && phase === 'on') { ses.live.renewed = -1e9; ses.live.renew('settings changed'); } }
+  if (remic && ses && phase === 'on') mic.reopen('settings changed');
+  const typed = $('key2').value.trim(); if (typed !== cfg.key) saveKey(typed, $('say2')).then(ok => { if (!ok && typed) { openSettings(); $('key2').value = typed; } });
+  screen();
 });
 
-$('ver').textContent = VERSION;
-// Whisper (large, memory-hungry) loads only when Private mode needs it.
-function ensureWhisper() { if (cfg.engine === 'whisper' && !modelReady && !whisperRequested) { whisperRequested = true; loadModel(); } }
-// Self-update: GitHub caches pages ~10 min, so ask for the latest version number directly and
-// reload under a new address (which bypasses the cache) when it differs.
+async function saveKey(raw, out) {
+  const key = raw.replace(/\s+/g, ''), say = (t, c) => { out.textContent = t; out.className = 'say ' + c; };
+  if (!key) { cfg.key = ''; store.set('gkey', ''); say('No key saved.', ''); screen(); return false; }
+  say('Asking Google…', '');
+  const r = await askGoogle(key);
+  const good = r.ok || !['key', 'region'].includes(r.kind);                            // anything else says nothing against the key itself
+  if (good) {
+    cfg.key = key; store.set('gkey', key); profileAt = 0; note = null;
+    if (r.ok) say('The key works.', 'good');
+    else if (r.kind === 'model') say('The key is saved, but Google doesn’t list the translator for it. Try the test below.', '');
+    else say(`Saved. Google couldn’t be asked just now: ${WHY[r.kind]}.`, '');
+  } else say(`${WHY[r.kind]}. Google’s answer: ${r.message}`, 'bad');
+  log(`key: ${r.ok ? 'works' : r.kind + ', ' + r.message}`);
+  screen(); $('test').disabled = !cfg.key || phase !== 'idle' || testing;
+  return good;
+}
+$('save1').onclick = () => saveKey($('key1').value, $('say1'));
+$('save2').onclick = () => saveKey($('key2').value, $('say2'));
+
+$('copy').onclick = async () => {
+  const text = logLines.join('\n');
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = document.createElement('textarea'); t.value = text; $('settings').append(t); t.select(); document.execCommand('copy'); t.remove(); }
+  $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy log', 1600);
+};
+
+let replay = null;
+$('hear').onclick = () => {
+  if (replay) { replay.close().catch(() => {}); replay = null; $('hear').textContent = 'Play back the last 10 seconds'; $('sayHear').textContent = ''; return; }
+  if (!lastSound || lastSound.total < SR) return;
+  const pcm = lastSound.slice(lastSound.total - 10 * SR, lastSound.total), c = replay = newContext(0), buf = c.createBuffer(1, pcm.length, SR), ch = buf.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+  const s = c.createBufferSource(); s.buffer = buf; s.connect(c.destination); s.start(); c.resume().catch(() => {});
+  $('hear').textContent = 'Stop playback'; $('sayHear').className = 'say'; $('sayHear').textContent = 'If the voice sounds clear and normal here, the microphone is fine.';
+  s.onended = () => { if (replay === c) $('hear').click(); };
+};
+
+// ───────────────────────── test with real recordings, no microphone involved ─────────────────────────
+const CLIPS = [
+  { file: 'check/de.wav', lang: 'German', text: 'Das stimmt allerdings nicht. Obwohl auf der Rückseite des Schriftstücks etwas geschrieben steht, handelt es sich nicht um eine Schatzkarte.', ref: 'However, that is not true. Although there is something written on the back of the document, it is not a treasure map.' },
+  { file: 'check/hr.wav', lang: 'Croatian', text: 'Riječ je o obiteljskim plažama na kojima je ponekad gužva s velikim nizom trgovina koje se pružaju obalom. Plivanje je sigurno.', ref: 'These are sometimes-crowded family beaches with a good range of shops lining the shore. Swimming is safe.' },
+  { file: 'check/ko.wav', lang: 'Korean', text: '일부 지역에서는 1분간 물을 끓이는 것으로 충분하다. 다른 지역에서는 수 분 동안 물을 끓일 필요가 있다.', ref: 'In some areas boiling water for a minute is enough, in others several minutes are needed.' },
+];
+let testing = false;
+
+async function runTest() {
+  if (testing || phase !== 'idle' || !cfg.key) return;
+  testing = true; $('test').disabled = true; screen(); keepAwake();
+  const box = $('results'); box.textContent = '';
+  const row = (title, parts) => { const d = document.createElement('div'); d.className = 'res'; const b = document.createElement('b'); b.textContent = title; d.append(b); for (const [k, v] of parts) { const p = document.createElement('div'), e = document.createElement('em'); e.textContent = k + ' '; p.append(e, v); d.append(p); } box.append(d); return d; };
+  const got = { heard: '', english: '', first: 0, state: '', fatal: '' };
+  log(`test v${VERSION} starts`);
+  const live = new Live(cfg.key, { onState: s => { got.state = s; }, onGap() {}, alone: () => false, onHeard: t => { got.heard = join(got.heard, t); }, onEnglish: t => { got.first ||= now(); got.english = join(got.english, t); }, onVoice() {}, onFatal: (k, m) => { got.fatal = WHY[k] || m; } });
+  const check = new Checker(cfg.key, {}); let good = 0, done = 0;
+  try {
+    for (let i = 0; i < 60 && live.state !== 'ready' && !got.fatal; i++) await sleep(200);
+    if (live.state !== 'ready') throw new Error(got.fatal || (navigator.onLine === false ? WHY.offline : 'No connection to Google'));
+    for (const clip of CLIPS) {
+      $('test').textContent = `Testing ${clip.lang}…`;
+      const file = await fetch(`${clip.file}?v=${VERSION}`); if (!file.ok) throw new Error('A test recording is missing');
+      const pcm = new Int16Array((await file.arrayBuffer()).slice(44)); Object.assign(got, { heard: '', english: '', first: 0 });
+      const t = now(); let sent = 0;
+      while (sent < pcm.length + SR * 0.5 && !got.fatal) {                              // real speed, like a person talking
+        while (sent <= (now() - t) / 1000 * SR) { const x = new Int16Array(1600); x.set(pcm.subarray(sent, Math.min(sent + 1600, pcm.length))); live.send(x); sent += 1600; }
+        await sleep(40);
+      }
+      const second = check.ask(check.model() || check.models[0], check.body(pcm, '', [])); let end = now();
+      while (now() - end < 5000 && !got.fatal) { live.send(SILENCE); await sleep(100); if (got.english && now() - Math.max(end, live.active ? live.active.lastText : 0) > 2200) break; }
+      if (got.fatal) throw new Error(got.fatal);
+      const r = await second, fixed = r.lines ? r.lines.map(l => l.en).join(' ') : '', a = chrf(got.english, clip.ref), b = chrf(fixed, clip.ref), ok = Math.max(a, b) >= 40 && a >= 25;
+      done++; if (ok) good++;
+      row(`${ok ? '✓' : '✕'} ${clip.lang}${got.first ? `, first words after ${((got.first - t) / 1000).toFixed(1)} s` : ''}`, [['Said:', clip.text], ['Means:', clip.ref], ['Live:', got.english.trim() || '(nothing came back)'], ['Checked:', fixed || `(${r.why || 'nothing came back'})`]]);
+      log(`test ${clip.lang}: live ${a.toFixed(0)}, checked ${b.toFixed(0)}, first English ${got.first ? ((got.first - t) / 1000).toFixed(1) + ' s' : 'never'}\n   heard: ${got.heard.trim()}\n   live:  ${got.english.trim()}\n   final: ${r.lines ? r.lines.map(l => `${l.lang}: ${l.or} → ${l.en}`).join(' | ') : r.why}`);
+    }
+    row(good === done ? 'All three came through' : `${good} of ${done} came through`, [['', good === done ? 'If live conversations still come out wrong, the microphone or the room is the cause.' : 'Copy the log below and send it to Claude.']]);
+  } catch (e) { log(`test stopped: ${e.message}`); row('The test stopped', [['', e.message]]); }
+  live.kill(); check.over = 'now'; testing = false; $('test').textContent = 'Test with real recordings'; $('test').disabled = false; try { if (wake) wake.release(); } catch {} wake = null; screen();
+}
+$('test').onclick = runTest;
+
+// ───────────────────────── updates ─────────────────────────
+// GitHub lets phones keep an old copy for ten minutes. Ask for the newest version number and reload past the cache.
 async function checkUpdate() {
   try {
-    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
-    const { version } = await r.json();
-    if (version && version !== VERSION && !listening) {
-      // Guard against reload loops while GitHub is still deploying: at most 2 tries per version per session.
-      let tries = 0; try { tries = +(sessionStorage.getItem('upd.' + version) || 0); sessionStorage.setItem('upd.' + version, tries + 1); } catch {}
-      if (tries >= 2) { log(`[update] ${version} not live yet — staying on ${VERSION}`); return; }
-      log(`[update] ${VERSION} → ${version}`); setStatus(`Updating to ${version}…`, 'busy');
-      setTimeout(() => location.replace(location.pathname + '?v=' + encodeURIComponent(version) + '&t=' + Date.now()), 600);
-    }
+    const { version } = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    if (!version || version === VERSION || phase !== 'idle' || testing || $('settings').open) return;
+    const k = 'upd.' + version, tries = +(sessionStorage.getItem(k) || 0); if (tries >= 2) return; sessionStorage.setItem(k, tries + 1);
+    location.replace(`${location.pathname}?v=${encodeURIComponent(version)}&t=${Date.now()}`);
   } catch {}
 }
-checkUpdate();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
-$('gloss').value = cfg.gloss;
-drawLangBar();
-function sendGlossary() {
-  const items = cfg.gloss.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
-    const [out, rest] = l.includes(':') ? [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1)] : [l, l];
-    const forms = [...new Set([out, ...rest.split(',')].map(x => x.trim().toLowerCase()).filter(Boolean))].sort((a, b) => b.length - a.length);
-    return { out: out.trim(), forms };
-  }).filter(g => g.out);
-  worker.postMessage({ type: 'glossary', items });
-}
-sendGlossary();
-if (cfg.engine === 'whisper') { whisperRequested = true; loadModel(); }
-else { $('go').disabled = false; $('go').textContent = 'Start listening'; setStatus('Ready', 'ready'); }
+
+$('ver').textContent = VERSION;
+log(`Translate ${VERSION} · ${/iPhone OS ([\d_]+)|Version\/([\d.]+)/.exec(navigator.userAgent)?.slice(1).filter(Boolean).join(' ') || 'browser'} · ${matchMedia('(display-mode: standalone)').matches ? 'Home Screen' : 'browser tab'} · key ${cfg.key ? 'saved' : 'missing'}`);
+screen(); checkUpdate();
+if (window.caches) caches.delete('transformers-cache').then(had => had && log('old on-phone models removed')).catch(() => {});     // several hundred MB from earlier versions
 </script>
 </body>
 </html>
