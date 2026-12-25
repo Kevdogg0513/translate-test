@@ -47,7 +47,9 @@
   #lines:empty { padding:0; }
   .ln { padding-bottom:20px; }
   .en { font-size:var(--size); line-height:1.27; font-weight:600; letter-spacing:-.011em; color:#7b8794; transition:color .4s; overflow-wrap:anywhere; }
+  .en > div { transition:color .4s; } .en > div + div { margin-top:.3em; }
   .ln.prev .en { color:#b3bdc8; } .ln.now .en { color:#fff; }
+  .ln.now .en > div:not(:last-child) { color:#b3bdc8; } .browse .ln .en > div:not(:last-child) { color:inherit; }
   .or { font-size:15px; line-height:1.4; color:#77828e; margin-top:5px; overflow-wrap:anywhere; }
   .ln.now .or { color:#98a3b0; }
   .browse .en, .browse .ln.prev .en { color:#d6dde5; } .browse .or { color:#8e99a6; }
@@ -63,6 +65,9 @@
   #latest { position:sticky; bottom:12px; display:block; margin:0 auto; border:1px solid var(--line); background:#1a1f25; border-radius:999px; padding:9px 16px; font-size:14px; }
 
   footer { padding:8px 18px 12px; }
+  .chip { position:relative; display:table; margin:0 auto 10px; padding:8px 14px; border:1px solid var(--line); border-radius:999px; font-size:15px; color:var(--mid); }
+  .chip i { font-style:normal; } .chip span { color:var(--fg); font-weight:600; } .chip span::after { content:' ▾'; color:var(--mid); font-weight:400; } .chip select { position:absolute; inset:0; width:100%; opacity:0; font-size:16px; }
+  .chip:focus-within { outline:2px solid var(--blue); outline-offset:2px; }
   #go { position:relative; overflow:hidden; width:100%; height:62px; border:0; border-radius:18px; background:var(--blue); color:#00131d; font-size:19px; font-weight:700; }
   #go span { position:relative; }
   #go i { position:absolute; inset:0; background:#2c4a39; transform-origin:left; transform:scaleX(var(--lvl, 0)); transition:transform .1s linear; }
@@ -129,7 +134,7 @@
   <button id="latest" hidden>Latest ↓</button>
 </main>
 
-<footer><button id="go"><i></i><span id="goText">Start listening</span></button></footer>
+<footer><label id="mostly" class="chip" hidden><i id="mainWord">Mostly </i><span id="mainName"></span><select id="main1" aria-label="Language spoken most"></select></label><button id="go"><i></i><span id="goText">Start listening</span></button></footer>
 
 <dialog id="settings" aria-label="Settings">
   <div class="sheet">
@@ -141,6 +146,11 @@
       <button id="save2" class="btn">Save and test</button>
       <div id="say2" class="say" role="status"></div>
       <p class="note">Stored on this phone only. Copy or replace it at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</p>
+    </section>
+
+    <section>
+      <div class="row"><label for="main2">Language spoken most</label><select id="main2"></select></div>
+      <p class="note">Google listens with this language in mind. Every other language is still recognised.</p>
     </section>
 
     <section>
@@ -166,7 +176,7 @@
 
     <section>
       <h3>Accuracy test</h3>
-      <p class="note">Runs public recordings in German, Croatian and Korean with café noise through the translator and scores the result. Nothing is played out loud. Takes a bit under two minutes. Keep the app open.</p>
+      <p class="note">Runs public recordings in German, Korean and other languages with café noise through the translator and scores the result. Nothing is played out loud. Takes a bit under two minutes. Keep the app open.</p>
       <button id="test" class="btn">Start the accuracy test</button>
       <div id="results"></div>
     </section>
@@ -186,7 +196,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.2';
+const VERSION = '1.3';
 const SR = 16000;                                   // Google wants 16 kHz mono PCM
 const HOST = 'generativelanguage.googleapis.com';
 const API = `https://${HOST}/v1beta/models/`;
@@ -226,6 +236,7 @@ const cfg = {
   voice: store.get('voice3', store.get('voice2') === 'same' ? 'same' : 'Kore'),
   size: store.get('size', 'm'), orig: store.get('orig', 'on'),
   mic: store.get('mic3', 'phone'),
+  main: store.get('main', 'de'),                                                       // the language to expect most; any other one may come up
 };
 const nameList = () => [...new Set(cfg.names.split(/[\n,;]/).map(s => s.trim()).filter(Boolean))].slice(0, 100);
 
@@ -290,10 +301,12 @@ function chrf(hyp, ref) {                                                       
   return 100 * 5 * p * r / (4 * p + r);
 }
 
-const LANG = { bs: 'hr', sr: 'hr', sh: 'hr' };                                         // near-identical to Croatian and often confused with it
-const lang2 = code => { const c = String(code || '').toLowerCase().split(/[-_]/)[0]; return LANG[c] || c; };
+// What Google's live translator understands. Bosnian, Croatian and Serbian are nearly the same and often confused, so they count as one.
+const LANGUAGES = 'af ak sq am ar hy az eu be bn bg my ca zh hr cs da nl et fil fi fr gl ka de el gu ha he hi hu is id it ja jv kn kk km rw ko lo lv lt mk ms ml mr mn ne no fa pl pt pa ro ru sr sd si sk sl es su sw sv ta te th tr uk ur uz vi zu'.split(' ');
+const SOUTH = new Set(['hr', 'sr', 'bs', 'sh']);
+const lang2 = code => { const c = String(code || '').toLowerCase().split(/[-_]/)[0]; return SOUTH.has(c) ? (cfg.main === 'sr' ? 'sr' : 'hr') : c === 'nb' ? 'no' : c; };
 let langNames = null; try { langNames = new Intl.DisplayNames(['en'], { type: 'language' }); } catch {}
-const langName = code => { try { return langNames && code ? langNames.of(lang2(code)) : ''; } catch { return ''; } };
+const plainName = code => { try { return langNames && code ? langNames.of(code) : ''; } catch { return ''; } }, langName = code => plainName(lang2(code));
 
 const CYR = Object.fromEntries('а a б b в v г g д d ђ đ е e ж ž з z и i ј j к k л l љ lj м m н n њ nj о o п p р r с s т t ћ ć у u ф f х h ц c ч č џ dž ш š'.split(' ').reduce((a, x, i, l) => i % 2 ? a : [...a, [x, l[i + 1]]], []));
 const latin = t => t.replace(/[\u0400-\u04ff]/g, c => { const l = c.toLowerCase(), r = CYR[l]; return !r ? c : c === l ? r : r[0].toUpperCase() + r.slice(1); });
@@ -341,13 +354,13 @@ class Resampler {
 // quietly, with voices around -60 dB, and Google takes anything that quiet for background noise. The gain follows the
 // voices only, so pauses are not blown up, and a limiter catches whatever is suddenly loud.
 class Loudness {
-  constructor(start) { this.g = clamp(start || 40, 1, 125); this.level = null; this.lim = 1; this.sent = [0, 0]; }
+  constructor(start) { this.g = clamp(start || 60, 1, 400); this.level = null; this.lim = 1; this.sent = [0, 0]; }
   hear(db) {                                                                            // loudness of the last 20 ms, called while somebody speaks
     if (this.level === null) this.level = db; const d = db - this.level;
     this.level += d * (d > 0 ? 0.08 : d < -12 ? 0.06 : 0.02);                             // a bang barely counts, the limiter takes care of it
   }
   run(x, speaking) {
-    const want = this.level === null ? this.g : clamp(10 ** ((-22 - this.level) / 20), 1, 125), g0 = this.g, out = new Int16Array(x.length); let sum = 0;
+    const want = this.level === null ? this.g : clamp(10 ** ((-22 - this.level) / 20), 1, 400), g0 = this.g, out = new Int16Array(x.length); let sum = 0;
     this.g = g0 * clamp(want / g0, 0.3, 1.6);                                             // per tenth of a second at most +4 dB, down at once
     for (let k = 0; k < x.length; k += 80) {
       const n = Math.min(80, x.length - k), g = g0 + (this.g - g0) * k / x.length; let top = 0;
@@ -436,8 +449,8 @@ class Mic {
       const headset = devs.some(d => !isPhoneMic(d)), want = cfg.mic === 'phone' ? devs.find(isPhoneMic) : cfg.mic === 'headset' ? devs.find(d => !isPhoneMic(d)) : null;
       return { id: want ? want.deviceId : '', label: want ? want.label : '', echo: !headset && cfg.speak === 'always', headset };
     };
-    const get = p => md.getUserMedia({ audio: { echoCancellation: p.echo, noiseSuppression: false, autoGainControl: true, ...(p.id ? { deviceId: { exact: p.id } } : {}) } });
-    let p = plan(await list()), s;
+    const get = p => md.getUserMedia({ audio: { echoCancellation: p.echo, noiseSuppression: false, autoGainControl: true, ...(p.id ? { deviceId: { exact: p.id } } : p.guess ? { deviceId: { ideal: p.guess } } : {}) } });
+    let p = plan(await list()), s; if (!p.id && cfg.mic === 'phone') p.guess = store.get('mic.id', '');      // the names are hidden until the first access
     try { s = await get(p); } catch (e) { if (!p.id || e.name === 'NotAllowedError') throw e; s = await get({ ...p, id: '' }); }
     // Names of microphones are only visible once access is granted, so the first choice may need correcting.
     const q = plan(await list()), got = s.getAudioTracks()[0];
@@ -445,7 +458,7 @@ class Mic {
       stopStream(s);
       try { s = await get(q); } catch { s = await get({ ...q, id: '' }); }
     }
-    this.headset = q.headset; this.echo = q.echo;
+    this.headset = q.headset; this.echo = q.echo; if (cfg.mic === 'phone' && q.id) store.set('mic.id', q.id);
     return s;
   }
 
@@ -550,12 +563,11 @@ class Mic {
 }
 
 // ───────────────────────── live translation (Google Live API) ─────────────────────────
-const FAST = 'gemini-4-live-translate', CAREFUL = 'gemini-3.5-live-translate-preview';
-const CODES = ['de-DE', 'hr-HR', 'ko-KR', 'en-US'], EXPECTED = new Set(CODES.map(lang2));             // the languages to reckon with
+const FAST = 'gemini-4-live-translate', OLDER = 'gemini-3.5-live-translate-preview';
 function profiles() {                                                                 // tried in order; a refused one is not tried again
   const v = cfg.voice === 'same' ? '' : cfg.voice, names = nameList().length > 0 || !!cfg.topic.trim(), k = v && 'Kore';
-  const list = [{ model: FAST, told: true, codes: true, names, voice: v }, { model: FAST, told: true, names, voice: v }, { model: FAST, told: true, names, voice: k }, { model: FAST, told: true, voice: k }, { model: FAST, voice: k }, { model: FAST }, { model: CAREFUL, codes: true }, { model: CAREFUL }];
-  return list.filter((p, i) => list.findIndex(q => q.model === p.model && !q.told === !p.told && !q.codes === !p.codes && !q.names === !p.names && (q.voice || '') === (p.voice || '')) === i);
+  const tell = cfg.main === 'auto' ? '' : cfg.main, list = [{ model: FAST, tell, names, voice: v }, { model: FAST, tell, names, voice: k }, { model: FAST, voice: k }, { model: FAST }, { model: OLDER }];
+  return list.filter((p, i) => list.findIndex(q => q.model === p.model && !q.tell === !p.tell && !q.names === !p.names && (q.voice || '') === (p.voice || '')) === i);
 }
 let profileAt = 0;
 
@@ -563,12 +575,11 @@ function setupFor(p) {
   const setup = {
     model: 'models/' + p.model,
     generationConfig: { responseModalities: ['AUDIO'], translationConfig: { targetLanguageCode: 'en', echoTargetLanguage: false } },
-    // Left to itself Google guesses among 70 languages, and then it takes Croatian for Spanish or Korean for Japanese.
-    inputAudioTranscription: p.codes ? { languageCodes: CODES } : {}, outputAudioTranscription: {},
+    inputAudioTranscription: p.codes ? { languageCodes: p.codes } : {}, outputAudioTranscription: {},
   };
   if (p.voice) setup.generationConfig.speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: p.voice } } };
   const only = 'Output only the translation with no commentary or explanations', told = [];
-  if (p.told) told.push(`The people speak German, Croatian or Korean. ${only}.`);
+  if (p.tell) told.push(`${p.tell.length > 3 ? p.tell : `The speakers are expected to speak ${langName(p.tell)} most of the time, but any other language can come up.`} ${only}.`);
   if (p.names) told.push(`Use these exact spellings for names, institutions, acronyms, and terms when they appear in the speech. ${only}:`, ...nameList(), ...(cfg.topic.trim() ? [`Topic of the conversation: ${cfg.topic.trim()}`] : []));
   if (told.length) setup.systemInstruction = { parts: [{ text: told.join('\n') }] };
   return { setup };
@@ -597,7 +608,7 @@ class Live {
     clearTimeout(this.timer);
     const list = this.only || profiles(), p = list[Math.min(this.only ? this.step : profileAt, list.length - 1)];
     const c = this.opening = { p, planned, ready: false, born: now(), lastSent: 0, lastText: 0, waiting: 0, heard: '', talk: 0, talkFrom: 0, queue: null, after: null };
-    log(`live: connecting to ${p.model}${p.names ? ' + names' : ''}${p.told ? ' + languages' : ''}${p.codes ? ' + codes' : ''}${p.voice ? ' + ' + p.voice : ''} (${why})`);
+    log(`live: connecting to ${p.model}${p.names ? ' + names' : ''}${p.tell ? ` + ${p.tell.length > 3 ? 'languages' : 'mostly ' + p.tell}` : ''}${p.codes ? ' + codes' : ''}${p.voice ? ' + ' + p.voice : ''} (${why})`);
     try { c.ws = new WebSocket(`${WS_URL}?key=${encodeURIComponent(this.key)}`); }
     catch (e) { this.opening = null; return this.fatal('key', e.message); }
     // Replies are binary frames. Read as Blobs they finish out of order and scramble the words.
@@ -876,16 +887,27 @@ function pair(O, E, t = now()) {
   return out.reverse();
 }
 
-const known = o => !o.lang || EXPECTED.has(o.lang);                                       // anything else is a mishearing and stays hidden
+// Long sentences are broken after a comma, or before a word like "and" when no comma comes, so the newest words never run
+// far away from the spot the eye rests on. Only what is already there decides, so nothing on screen moves to another line.
+const BREAK = /[,;:–—]["'”’»)]*\s+(?=\S)|\s+(?=(?:and|but|because|which|while|although|where|when|who|so)\b)/gi;
+function clauses(text) {
+  const out = []; let from = 0;
+  for (const m of text.matchAll(BREAK)) { const end = m.index + m[0].length; if (end - from >= (/^\s/.test(m[0]) ? 68 : 36)) { out.push(text.slice(from, end).trimEnd()); from = end; } }
+  out.push(text.slice(from)); return out;
+}
 
 class Captions {
-  constructor() { this.id = 0; this.lines = []; this.O = []; this.E = []; this.doneAt = this.enAt = this.newest = 0; this.said = { en: '', or: '' }; this.echo = null; this.lang = ''; this.nodes = new Map(); this.stick = true; this.dirty = false; this.top = 0; this.aim = null; }
+  constructor() { this.id = 0; this.lines = []; this.O = []; this.E = []; this.doneAt = this.enAt = this.newest = 0; this.said = { en: '', or: '' }; this.echo = null; this.lang = ''; this.spoken = []; this.nodes = new Map(); this.stick = true; this.dirty = false; this.top = 0; this.aim = null; }
 
   // A new start: the earlier text stays on screen.
   begin() { this.settle(true); this.O = []; this.E = []; this.doneAt = this.enAt = now(); this.said = { en: '', or: '' }; this.echo = null; this.lang = ''; }
 
   english(text) { this.newest = now(); this.add(this.E, tidy(text), ''); }
-  heard(text, lang) { const l = lang2(lang); if (l) this.lang = l; if (l === 'hr') text = latin(text); this.add(this.O, text, l); }
+  heard(text, lang) { const l = lang2(lang); if (l && this.trust(l)) this.lang = l; if (l === 'hr') text = latin(text); this.add(this.O, text, l); }
+
+  // Google now and then writes a sentence down in a language nobody spoke, while its English is right. A language that turns
+  // up for the first time among others is taken for such a slip and not shown. When it comes again, it is.
+  trust(lang) { const others = this.spoken.filter(x => x !== lang).length; return !lang || lang === cfg.main || others < 2 || others < this.spoken.length; }
 
   // One piece of text. It goes on with the last sentence, ends it, or starts new ones.
   add(list, text, lang) {
@@ -896,7 +918,10 @@ class Captions {
     parts.forEach((p, k) => {
       const end = k < parts.length - 1 || endsSentence(p);
       if (!k && s) Object.assign(s, { text: p, t1: t, end, idle: false, lang: s.lang || lang });
-      else list.push({ id: ++this.id, text: p, lang, t0: t, t1: t, end, brief: end && p.length < 24 });
+      else {
+        const odd = list === this.O && !this.trust(lang); if (list === this.O && lang) { this.spoken.push(lang); if (this.spoken.length > 8) this.spoken.shift(); }
+        list.push({ id: ++this.id, text: p, lang, odd, t0: t, t1: t, end, brief: end && p.length < 24 });
+      }
     });
     if (this.echo) this.unecho(list);
     if (list === this.O) this.O = this.O.filter(o => { const en = o.end && isEnglish(o.text, o.lang); if (en) { log(`en: ${o.text}`); this.enAt = o.t1; } return !en; });
@@ -913,7 +938,7 @@ class Captions {
 
   pairs(t = now()) { return pair(this.O.filter(o => !isEnglish(o.text, o.lang)), this.E, t); }
   rows(p) {
-    const o = p.o.reduce((a, b) => !a || b.text.length > a.text.length ? b : a, null), ok = p.o.filter(known), or = ok.map(x => x.text).join(' '), lang = ok.length ? ok[0].lang : '';
+    const o = p.o.reduce((a, b) => !a || b.text.length > a.text.length ? b : a, null), ok = p.o.filter(x => !x.odd), or = ok.length ? p.o.map(x => x.odd ? '…' : x.text).join(' ').replace(/^… |(… ?)+(?=…)/g, '') : '', lang = ok.length ? ok[0].lang : '';
     return p.e.map((e, k) => ({ id: e.id, en: e.text, or: k ? '' : or, lang, brief: e.brief, t: p.o.length && !k ? Math.min(p.o[0].t0 - 700, e.t0) : e.t0 - 2200, t1: Math.max(e.t1, k ? 0 : o ? o.t1 : 0) }));
   }
   // Very short sentences that arrive complete ("Why? Right?") share a line.
@@ -972,7 +997,7 @@ class Captions {
   view() {
     const out = this.lines.slice(-160), P = this.pairs(); let k = P.length; while (k && !P[k - 1].e.length) k--;
     for (const p of P.slice(0, k)) for (const l of this.rows(p)) this.put(out, l);
-    const wait = P.slice(k).flatMap(p => p.o).filter(known), text = wait.map(o => o.text).join(' ');
+    const wait = P.slice(k).flatMap(p => p.o).filter(o => !o.odd), text = wait.map(o => o.text).join(' ');
     return { lines: out, soon: text ? { or: text.length > 150 ? '…' + text.slice(-140).replace(/^\S*\s/, '') : text, lang: wait[wait.length - 1].lang } : null };
   }
 
@@ -984,11 +1009,13 @@ class Captions {
       let n = this.nodes.get(l.id); const p = lines[i - 1];
       if (!n) { n = document.createElement('div'); n.innerHTML = '<div class="en"></div><div class="or"><b></b><span></span></div>'; this.nodes.set(l.id, n); }
       if (root.children[i] !== n) root.insertBefore(n, root.children[i] || null);
-      const [en, or] = n.children, had = en.textContent, tag = l.lang && (!p || p.lang !== l.lang) ? l.lang.slice(0, 3).toUpperCase() : '';
-      if (had !== l.en) {                                                                 // new words fade in behind the ones already there
-        if (had && i === last && l.en.startsWith(had)) { const x = document.createElement('span'); x.className = 'new'; x.textContent = l.en.slice(had.length); en.append(x); }
-        else en.textContent = l.en;
-      }
+      const [en, or] = n.children, tag = l.lang && (!p || p.lang !== l.lang) ? l.lang.slice(0, 3).toUpperCase() : '', parts = clauses(l.en);
+      parts.forEach((t, k) => {                                                           // new words fade in behind the ones already there
+        let c = en.children[k]; const had = c ? c.textContent : ''; if (had === t) return;
+        if (!c) { c = document.createElement('div'); en.append(c); }
+        if (i === last && t.startsWith(had)) { const x = document.createElement('span'); x.className = 'new'; x.textContent = t.slice(had.length); c.append(x); } else c.textContent = t;
+      });
+      while (en.children.length > parts.length) en.lastChild.remove();
       const [b, span] = or.children; if (span.textContent !== l.or) span.textContent = l.or; if (b.textContent !== tag) b.textContent = tag; b.hidden = !tag; or.hidden = !l.or;
       const cls = 'ln' + (i === last ? ' now' : i === last - 1 ? ' prev' : ''); if (n.className !== cls) n.className = cls;
       if (!p || l.t - p.t1 > 45000) n.dataset.clock = new Date(performance.timeOrigin + l.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); else delete n.dataset.clock;
@@ -1003,11 +1030,11 @@ class Captions {
   follow() {
     const v = $('view'), n = $('lines').lastElementChild; if (!n) return;
     $('latest').hidden = this.stick; if (!this.stick) return;
-    const s = $('soon'), end = s.hidden ? n.offsetTop + n.offsetHeight : s.offsetTop + s.offsetHeight, to = Math.max(0, n.offsetTop + (n.dataset.clock ? 34 : 0) - this.top, end - v.clientHeight + 10);
+    const s = $('soon'), end = s.hidden ? n.offsetTop + n.offsetHeight : s.offsetTop + s.offsetHeight, to = Math.max(0, n.firstChild.lastElementChild.offsetTop - this.top, end - v.clientHeight + 10);
     if (Math.abs(to - (this.aim ?? -99)) < 2) return;
     this.aim = to; v.scrollTo({ top: to, behavior: Math.abs(to - v.scrollTop) > 900 || calm.matches ? 'auto' : 'smooth' });
   }
-  measure() { const v = $('view'), h = v.clientHeight; this.top = Math.round(h * (h > 420 ? 0.46 : 0.12)); v.style.setProperty('--top', this.top + 'px'); v.style.setProperty('--room', Math.max(40, h - this.top - 60) + 'px'); this.aim = null; this.follow(); }
+  measure() { const v = $('view'), h = v.clientHeight; this.top = Math.round(h * (h > 420 ? 0.46 : 0.12)); v.style.setProperty('--top', this.top + 'px'); v.style.setProperty('--room', Math.max(40, h - this.top - 40) + 'px'); this.aim = null; this.follow(); }
 }
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 
@@ -1226,7 +1253,7 @@ function status() {
   else if (phase === 'starting') [text, dot] = ['Starting…', 'busy'];
   else if (phase === 'ending') [text, dot] = ['Finishing the last sentence…', 'busy'];
   else if (phase === 'on' && ses) {
-    const s = ses.live.state, name = EXPECTED.has(cap.lang) ? langName(cap.lang) : '';
+    const s = ses.live.state, name = langName(cap.lang);
     if (ses.paused) [text, dot] = ['The iPhone has paused the microphone', 'warn'];
     else if (s === 'offline') [text, dot] = ['No internet. Still recording', 'warn'];
     else if (s === 'reconnecting') [text, dot] = ['Reconnecting. Still recording', 'warn'];
@@ -1242,12 +1269,13 @@ function status() {
 function screen() {
   const v = cap.view(), empty = !v.lines.length && !v.soon, on = phase === 'on' || phase === 'starting';
   $('hintText').textContent = on ? 'Listening…' : 'Tap Start and point the phone at whoever is talking.';
-  $('hintMore').textContent = on ? 'The translation appears here about two seconds after somebody speaks.' : 'German, Croatian and Korean are recognised by themselves. English is left alone.';
+  $('hintMore').textContent = on ? 'The translation appears here about two seconds after somebody speaks.' : 'Any language is recognised by itself. English is left alone.';
   $('view').className = [cfg.size, cfg.orig === 'off' ? 'plain' : '', empty ? 'void' : '', phase === 'idle' || !cap.stick ? 'browse' : ''].join(' ').trim();
   $('setup').hidden = !!cfg.key || !empty; $('hint').hidden = !cfg.key || !empty;
   $('goText').textContent = { idle: 'Start listening', starting: 'Starting…', on: 'Stop', ending: 'Finishing…' }[phase];
   $('go').classList.toggle('on', phase === 'on' || phase === 'ending');
   $('go').disabled = !cfg.key || phase === 'starting' || phase === 'ending' || testing;
+  $('mostly').hidden = !cfg.key || phase !== 'idle'; $('mainWord').hidden = cfg.main === 'auto'; $('mainName').textContent = cfg.main === 'auto' ? 'Any language' : langName(cfg.main);
   status();
 }
 
@@ -1338,9 +1366,15 @@ window.addEventListener('error', e => log(`error: ${e.message} (${(e.filename ||
 window.addEventListener('unhandledrejection', e => log(`error: ${(e.reason && e.reason.message) || e.reason}`));
 
 // ───────────────────────── settings ─────────────────────────
+for (const id of ['main1', 'main2']) {
+  const add = (code, to) => { const o = document.createElement('option'); o.value = code; o.textContent = code === 'auto' ? 'Any language' : plainName(code); to.append(o); }, often = document.createElement('optgroup'), rest = document.createElement('optgroup');
+  often.label = 'Often used'; rest.label = 'All'; for (const c of ['de', 'hr', 'ko', 'auto']) add(c, often); for (const c of [...LANGUAGES].sort((a, b) => plainName(a).localeCompare(plainName(b)))) if (!['de', 'hr', 'ko'].includes(c)) add(c, rest);
+  $(id).append(often, rest); $(id).value = cfg.main;
+}
+$('main1').onchange = () => { cfg.main = $('main1').value; store.set('main', cfg.main); profileAt = 0; screen(); };
 function openSettings() {
   $('key2').value = cfg.key; $('topic').value = cfg.topic; $('names').value = cfg.names;
-  $('speak').value = cfg.speak; $('voice').value = cfg.voice; $('mic').value = cfg.mic; $('size').value = cfg.size; $('orig').value = cfg.orig;
+  $('main2').value = cfg.main; $('speak').value = cfg.speak; $('voice').value = cfg.voice; $('mic').value = cfg.mic; $('size').value = cfg.size; $('orig').value = cfg.orig;
   $('test').disabled = $('tryVoice').disabled = !cfg.key || phase !== 'idle'; $('hear').disabled = !lastSound || lastSound.total < SR;
   if (!$('settings').open) $('settings').showModal();
 }
@@ -1348,10 +1382,10 @@ $('gear').onclick = openSettings;
 $('done').onclick = () => $('settings').close();
 $('settings').addEventListener('click', e => { if (e.target === $('settings')) $('settings').close(); });
 $('settings').addEventListener('close', () => {
-  const next = { topic: $('topic').value.trim(), names: $('names').value.trim(), speak: $('speak').value, voice: $('voice').value, mic: $('mic').value, size: $('size').value, orig: $('orig').value };
-  const changed = k => next[k] !== cfg[k], reconnect = ['topic', 'names', 'voice'].some(changed), remic = changed('mic') || changed('speak');
+  const next = { main: $('main2').value, topic: $('topic').value.trim(), names: $('names').value.trim(), speak: $('speak').value, voice: $('voice').value, mic: $('mic').value, size: $('size').value, orig: $('orig').value };
+  const changed = k => next[k] !== cfg[k], reconnect = ['main', 'topic', 'names', 'voice'].some(changed), remic = changed('mic') || changed('speak');
   Object.assign(cfg, next);
-  store.set('topic', cfg.topic); store.set('names', cfg.names); store.set('speak', cfg.speak); store.set('voice3', cfg.voice); store.set('size', cfg.size); store.set('orig', cfg.orig); store.set('mic3', cfg.mic);
+  $('main1').value = cfg.main; store.set('main', cfg.main); store.set('topic', cfg.topic); store.set('names', cfg.names); store.set('speak', cfg.speak); store.set('voice3', cfg.voice); store.set('size', cfg.size); store.set('orig', cfg.orig); store.set('mic3', cfg.mic);
   if (!speaks()) voice.clear();
   if (reconnect) { profileAt = 0; if (ses && phase === 'on') { ses.live.renewed = -1e9; ses.live.renew('settings changed', true); } }
   if (remic && ses && phase === 'on') mic.reopen('settings changed');
@@ -1400,9 +1434,9 @@ $('hear').onclick = () => {
 let testing = false, halt = false;
 
 // One recording through one connection, at the speed of a person talking.
-// only: settings to use instead of the usual ones. lead: a sound to slip in right before each of these moments.
-async function listen(pcm, { only = null, lead = null, starts = [] } = {}, onVoice = () => {}) {
-  const got = { heard: '', english: '', first: 0, last: 0, wrong: '', stream: [] }, born = now(), todo = lead ? starts.map(s => (s - 0.2) * SR) : []; let pos = 0, t = 0, awake = now();
+// only: settings to use instead of the usual ones.
+async function listen(pcm, only = null, onVoice = () => {}) {
+  const got = { heard: '', english: '', first: 0, last: 0, wrong: '', stream: [] }, born = now(); let pos = 0, t = 0, awake = now();
   const note = (who, text) => got.stream.push(`${((now() - t) / 1000).toFixed(1)} ${who}‹${text}›`);
   const live = new Live(cfg.key, {
     onState() {}, since: () => pos, pause: a => a, onLost() {}, onVoice,
@@ -1412,26 +1446,25 @@ async function listen(pcm, { only = null, lead = null, starts = [] } = {}, onVoi
   const say = x => { live.send(x, pos); pos += x.length; }, asleep = () => { const gone = now() - awake > 3000; awake = now(); if (gone) got.wrong = 'asleep'; return gone; };
   while (live.state !== 'ready' && !got.wrong && !halt) { await sleep(100); if (asleep()) break; if (now() - born > 12000) got.wrong = navigator.onLine === false ? WHY.offline : 'No connection to Google'; }
   t = now(); got.voice = live.active ? live.active.p.voice : '';
-  const piece = (from, k) => { const x = new Int16Array(1600); x.set(from.subarray(k, k + 1600)); return x; };
   for (let sent = 0; sent < pcm.length && !got.wrong && !halt;) {
-    while (sent < pcm.length && sent <= (now() - t) / 1000 * SR) { if (todo.length && todo[0] < sent + 1600) { todo.shift(); for (let k = 0; k < lead.length; k += 1600) say(piece(lead, k)); } say(piece(pcm, sent)); sent += 1600; }
+    while (sent < pcm.length && sent <= (now() - t) / 1000 * SR) { const x = new Int16Array(1600); x.set(pcm.subarray(sent, sent + 1600)); say(x); sent += 1600; }
     await sleep(40); asleep();
   }
   for (const end = got.last = now(); now() - end < 9000 && !got.wrong && !halt && now() - got.last < 3200;) { say(SILENCE); await sleep(100); asleep(); }
   live.kill(); got.first = got.first ? (got.first - t) / 1000 : 0; return got;
 }
 
-const TONGUES = { de: 'German', hr: 'Croatian', ko: 'Korean' };
-// "Now" is how the app works. The others are ideas against a weakness of Google's: it often misses the first word after a pause.
-const ROUNDS = [[{ name: 'Now' }, { name: 'Careful', only: [{ model: CAREFUL, codes: true }, { model: CAREFUL }] }], [{ name: 'Lead-in', lead: true }]], COLUMNS = ROUNDS.flat();
+// Does it help to tell Google what to expect? The same recordings with three settings, six connections at a time.
+const CLIPS = { de1: 'German', de2: 'German 2', ko: 'Korean', mix: 'Others' };
+const COLUMNS = [{ name: 'Now' }, { name: 'As in 1.2', only: [{ model: FAST, voice: 'Kore', tell: 'The people speak German, Croatian or Korean.', codes: ['de-DE', 'hr-HR', 'ko-KR', 'en-US'] }] }, { name: 'Untold', only: [{ model: FAST, voice: 'Kore' }] }];
 
 // Share of words (Korean: letters) that were heard right, and how many sentences had their first word right.
 function compare(texts, heard, lang) {
-  const cut = t => lang === 'ko' ? [...t.replace(/[^\p{L}\p{N}]/gu, '')] : words(t), parts = texts.map(cut), a = parts.flat(), b = cut(heard), n = a.length, m = b.length;
+  const byLetter = lang === 'ko', cut = t => byLetter ? [...t.replace(/[^\p{L}\p{N}]/gu, '')] : words(t), parts = texts.map(cut), a = parts.flat(), b = cut(heard), n = a.length, m = b.length;
   const D = Array.from({ length: n + 1 }, (_, i) => { const r = new Array(m + 1).fill(0); r[0] = i; return r; }); for (let j = 0; j <= m; j++) D[0][j] = j;
   for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) D[i][j] = Math.min(D[i - 1][j] + 1, D[i][j - 1] + 1, D[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-  const hit = new Set(); for (let i = n, j = m; i && j;) { if (D[i][j] === D[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) { i--; j--; if (a[i] === b[j] || (lang !== 'ko' && a[i].slice(0, 3) === b[j].slice(0, 3) && Math.abs(a[i].length - b[j].length) < 2)) hit.add(i); } else if (D[i][j] === D[i - 1][j] + 1) i--; else j--; }
-  let at = 0, starts = 0; for (const p of parts) { if (hit.has(at) && (lang !== 'ko' || hit.has(at + 1))) starts++; at += p.length; }
+  const hit = new Set(); for (let i = n, j = m; i && j;) { if (D[i][j] === D[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) { i--; j--; if (a[i] === b[j] || (!byLetter && a[i].slice(0, 3) === b[j].slice(0, 3) && Math.abs(a[i].length - b[j].length) < 2)) hit.add(i); } else if (D[i][j] === D[i - 1][j] + 1) i--; else j--; }
+  let at = 0, starts = 0; for (const p of parts) { if (hit.has(at) && (!byLetter || hit.has(at + 1))) starts++; at += p.length; }
   return { heard: Math.max(0, 100 * (1 - D[n][m] / n)), starts };
 }
 
@@ -1440,37 +1473,36 @@ async function runTest() {
   if (phase !== 'idle' || !cfg.key) return;
   testing = true; halt = false; $('tryVoice').disabled = true; screen(); keepAwake(); log(`accuracy test v${VERSION}`);
   const box = $('results'), el = (tag, text, to) => { const e = document.createElement(tag); if (text) e.textContent = text; if (to) to.append(e); return e; }; box.textContent = '';
-  const card = el('div', '', box); card.className = 'res'; const state = el('b', 'Loading the recordings…', card), table = el('table', '', card), note = el('div', '', card), score = {}, t0 = now(); let all = 98;
+  const card = el('div', '', box); card.className = 'res'; const state = el('b', 'Loading the recordings…', card), table = el('table', '', card), note = el('div', '', card), score = {}, t0 = now(); let all = 96;
   const clock = setInterval(() => { $('test').textContent = halt ? 'Stopping…' : `Stop (${Math.max(1, Math.round((all - (now() - t0) / 1000) / 10) * 10)} s left)`; }, 500);
   const show = () => {
-    table.textContent = ''; const head = el('tr', '', table); el('th', '', head); const cols = COLUMNS.filter(r => score[r.name]);
-    for (const r of cols) el('th', r.name, head);
-    for (const l in TONGUES) { const row = el('tr', '', table); el('td', TONGUES[l], row); for (const r of cols) { const x = score[r.name][l]; el('td', !x ? '…' : x.wrong ? '–' : `${x.heard.toFixed(0)} % · ${x.english.toFixed(0)}`, row); } }
+    table.textContent = ''; const head = el('tr', '', table); el('th', '', head); for (const c of COLUMNS) el('th', c.name, head);
+    for (const l in CLIPS) { const row = el('tr', '', table); el('td', CLIPS[l], row); for (const c of COLUMNS) { const x = score[c.name + l]; el('td', !x ? '…' : x.wrong ? '–' : `${x.heard.toFixed(0)} % · ${x.english.toFixed(0)}`, row); } }
   };
   let wrong = '';
   try {
     const texts = await (await fetch(`check/texts.json?v=${VERSION}`)).json();
     const load = async name => { const r = await fetch(`check/${name}.mp3?v=${VERSION}`); if (!r.ok) throw new Error('A test recording is missing'); const b = await new OfflineAudioContext(1, SR, SR).decodeAudioData(await r.arrayBuffer()), x = b.getChannelData(0), y = new Int16Array(x.length); for (let i = 0; i < x.length; i++) y[i] = clamp(x[i], -1, 1) * 32767; return y; };
-    const lead = await load('lead'), clips = {}; for (const l in TONGUES) clips[l] = await load(`${l}-talk`);
-    const one = async (r, l) => {
-      const g = await listen(clips[l], { only: r.only, lead: r.lead && lead, starts: texts[l].starts }), ref = texts[l].ref.join(' '); if (halt) return;
+    const sound = {}; for (const l in CLIPS) sound[l] = await load(`test-${l}`);
+    const one = async ([c, l]) => {
+      const g = await listen(sound[l], c.only), T = texts[l]; if (halt) return;
       if (!g.english && !g.wrong) g.wrong = 'nothing came back';
-      const c = compare(texts[l].text, g.heard, l); score[r.name][l] = g.wrong ? { wrong: g.wrong } : { ...c, english: chrf(g.english, ref), first: g.first }; show();
-      log(`test ${r.name} ${l}: ${g.wrong || `heard ${c.heard.toFixed(0)} %, first words ${c.starts} of ${texts[l].text.length}, translation ${score[r.name][l].english.toFixed(0)}, first English after ${(g.first - texts[l].starts[0]).toFixed(1)} s`}\n   heard: ${g.heard.trim()}\n   English: ${g.english.trim()}\n   stream: ${g.stream.join(' ')}`);
+      const r = compare(T.text, g.heard, l); score[c.name + l] = g.wrong ? { wrong: g.wrong } : { ...r, english: chrf(g.english, T.ref.join(' ')) }; show();
+      log(`test ${c.name}, ${l}: ${g.wrong || `heard ${r.heard.toFixed(0)} %, first words ${r.starts} of ${T.text.length}, translation ${score[c.name + l].english.toFixed(0)}, first English after ${(g.first - T.starts[0]).toFixed(1)} s`}\n   heard: ${g.heard.trim()}\n   English: ${g.english.trim()}\n   stream: ${g.stream.join(' ')}`);
     };
-    for (let i = 0; i < ROUNDS.length && !halt; i++) for (let again = 0; again < 4 && !halt; again++) {
-      for (const r of ROUNDS[i]) score[r.name] = {}; show(); state.textContent = `Part ${i + 1} of ${ROUNDS.length}` + (again ? ', once more because the app was closed' : '');
-      const from = now(); await Promise.all(ROUNDS[i].flatMap(r => Object.keys(TONGUES).map(l => one(r, l))));
-      if (ROUNDS[i].some(r => Object.values(score[r.name]).some(x => x.wrong === 'asleep'))) { log('test: the app was in the background, starting this part again'); while (document.hidden && !halt) await sleep(300); all += (now() - from) / 1000; keepAwake(); continue; }
-      for (const r of ROUNDS[i]) for (const l in TONGUES) if (score[r.name][l] && score[r.name][l].wrong && !halt) { all += 45; await one(r, l); }      // that many at once may be too much for a free key: try again alone
-      const bad = ROUNDS[i].flatMap(r => Object.values(score[r.name])).find(x => x.wrong); if (bad) wrong = bad.wrong; break;
+    const jobs = Object.keys(CLIPS).flatMap(l => COLUMNS.map(c => [c, l])), parts = [jobs.slice(0, 6), jobs.slice(6)];
+    for (let i = 0; i < parts.length && !halt; i++) for (let again = 0; again < 4 && !halt; again++) {
+      const mine = () => parts[i].map(([c, l]) => score[c.name + l]).filter(Boolean); for (const [c, l] of parts[i]) delete score[c.name + l]; show();
+      state.textContent = `Part ${i + 1} of ${parts.length}` + (again ? ', once more because the app was closed' : ''); const from = now(); await Promise.all(parts[i].map(one));
+      if (mine().some(x => x.wrong === 'asleep')) { log('test: the app was in the background, starting this part again'); while (document.hidden && !halt) await sleep(300); all += (now() - from) / 1000; keepAwake(); continue; }
+      for (const j of parts[i]) if (score[j[0].name + j[1]] && score[j[0].name + j[1]].wrong && !halt) { all += 45; await one(j); }      // that many at once may be too much for a free key: try again alone
+      const bad = mine().find(x => x.wrong); if (bad) wrong = bad.wrong; if (bad && mine().every(x => x.wrong)) i = parts.length; break;
     }
   } catch (e) { wrong = e.message; log(`test stopped: ${e.message}`); }
-  const good = n => Object.values(score[n] || {}).filter(x => !x.wrong), every = good('Now'), mean = k => every.reduce((n, x) => n + x[k], 0) / every.length;
-  state.textContent = !every.length ? 'The test stopped' : halt ? 'Stopped' : `Heard ${mean('heard').toFixed(0)} % right`;
+  const good = c => Object.keys(CLIPS).map(l => score[c.name + l]).filter(x => x && !x.wrong), every = good(COLUMNS[0]);
+  state.textContent = !every.length ? 'The test stopped' : halt ? 'Stopped' : `Heard ${(every.reduce((n, x) => n + x.heard, 0) / every.length).toFixed(0)} % right`;
   if (!every.length) table.textContent = '';
-  const starts = COLUMNS.filter(r => good(r.name).length === 3).map(r => `${r.name} ${good(r.name).reduce((n, x) => n + x.starts, 0)}`);
-  note.textContent = !every.length ? wrong : 'Words heard correctly · translation score out of 100. “Now” is how the app works, the others are being tried out.' + (starts.length ? ` First words right, of 15: ${starts.join(', ')}.` : '') + (halt ? '' : ' Copy the log below and send it to Claude.');
+  note.textContent = !every.length ? wrong : 'Words heard correctly · translation score out of 100. “Now” is how the app works. The other two are for comparison: how version 1.2 did it, and without telling Google which languages to expect.' + (halt ? '' : ' Copy the log below and send it to Claude.');
   clearInterval(clock); testing = halt = false; $('test').textContent = 'Start the accuracy test'; $('tryVoice').disabled = false; try { if (wake) wake.release(); } catch {} wake = null; screen();
 }
 $('test').onclick = runTest;
@@ -1480,7 +1512,7 @@ $('tryVoice').onclick = async () => {
   const ctx = newContext(0), out = $('sayVoice'), pick = $('voice').value; ctx.resume().catch(() => {});                 // has to start with the tap
   testing = true; halt = false; $('tryVoice').disabled = $('test').disabled = true; screen(); out.className = 'say'; out.textContent = 'Translating a German recording…'; cfg.voice = pick; store.set('voice3', pick); profileAt = 0;
   try {
-    voice.reset(); await voice.attach(ctx); const file = await fetch(`check/de.wav?v=${VERSION}`), g = await listen(new Int16Array((await file.arrayBuffer()).slice(44)), {}, p => voice.play(p));
+    voice.reset(); await voice.attach(ctx); const file = await fetch(`check/de.wav?v=${VERSION}`), g = await listen(new Int16Array((await file.arrayBuffer()).slice(44)), null, p => voice.play(p));
     await voice.drain(9000); await voice.report(); const used = g.voice || 'same';
     out.textContent = g.wrong || (used === pick ? 'That was it. Pick another one to compare.' : `Google doesn’t offer ${pick} here, so that was ${used === 'same' ? 'a voice like the speaker’s' : used}.`); out.className = 'say' + (g.wrong ? ' bad' : '');
   } catch (e) { out.textContent = `That didn’t work (${e.message}).`; out.className = 'say bad'; }

@@ -1,5 +1,5 @@
 {
- "de": {
+ "de1": {
   "seconds": 38.9,
   "starts": [
    0.9,
@@ -23,28 +23,28 @@
    "However, that is not true. Although there is something written on the back of the document, it is not a treasure map."
   ]
  },
- "hr": {
-  "seconds": 37.3,
+ "de2": {
+  "seconds": 43.8,
   "starts": [
    0.9,
-   9.6,
-   17.52,
-   23.12,
-   31.22
+   8.44,
+   20.14,
+   27.94,
+   36.92
   ],
   "text": [
-   "Omogućio je izum vlaka, automobila i mnogih drugih prijevoznih sredstava.",
-   "Mnogi ih ne doživljavaju kao o dinosaure jer imaju perje i mogu letjeti.",
-   "Bolest nose svinje, a potom je komarci prenose na ljude.",
-   "Ovo je važan način za razlikovanje nekih glagola od objekata.",
-   "Ipak, poslušajte savjete vlasti, poštujte sve znakove i držite se sigurnosnih upozorenja."
+   "Giancarlo Fisichella verlor die Kontrolle über sein Auto und musste das Rennen schon kurz nach dem Start beenden.",
+   "Die meisten modernen Forschungsteleskope sind gewaltige Einrichtungen in entlegenen Gebieten mit günstigen atmosphärischen Bedingungen.",
+   "Jeder nimmt an der Gesellschaft teil und benutzt Transportsysteme. Fast jeder beklagt sich über die Transportsysteme.x",
+   "Deshalb rauchen die Darsteller auf der Bühne Cannabisjoints und das Theater selbst ermutigt das Publikum zum Mitmachen.",
+   "Dieses Sediment war nötig, um Sandbänke und Strände zu bilden, die als Lebensräume für Wildtiere dienten."
   ],
   "ref": [
-   "It has brought us the train, the car, and many other transportation devices.",
-   "Many people don't think about them as dinosaurs because they have feathers and can fly.",
-   "The disease is carried by pigs, which then migrates to humans through mosquitos.",
-   "This is an important way to distinguish between some verbs and objects.",
-   "Still, take advice from authorities, obey all signs, and pay close attention to safety warnings."
+   "Giancarlo Fisichella lost control of his car and ended the race very soon after the start.",
+   "Most modern research telescopes are enormous facilities in remote areas with favorable atmospheric conditions.",
+   "Everyone participates in society and uses transportation systems. Almost everyone complains about transportation systems.",
+   "As a result, the performers smoke cannabis joints on stage, and the theatre itself is encouraging the audience to join in.",
+   "This sediment was necessary for creating sandbars and beaches, which served as wildlife habitats."
   ]
  },
  "ko": {
@@ -69,6 +69,30 @@
    "Soon after the outbreak of hostilities, Britain initiated a naval blockade of Germany.",
    "Today, the only insects that cannot fold back their wings are dragon flies and mayflies.",
    "Still, take advice from authorities, obey all signs, and pay close attention to safety warnings."
+  ]
+ },
+ "mix": {
+  "seconds": 30.6,
+  "starts": [
+   0.9,
+   7.1,
+   13.6,
+   20.14,
+   25.96
+  ],
+  "text": [
+   "Gran parte della vita della famiglia ebrea si svolgeva all'aperto.",
+   "Bu bana mantıklı gelmedi. Kesinlikle adil olmadığını düşünüyorum.",
+   "Los canales navegables internos pueden ser una buena temática para las vacaciones.",
+   "W tym sezonie pierwsze przypadki choroby zgłoszono pod koniec lipca.",
+   "Una mezz'ora è sufficiente per girare a piedi l'incantevole villaggio."
+  ],
+  "ref": [
+   "Most of the life of the Hebrew family happened in the open air.",
+   "That didn't seem to make sense to me; it certainly wasn't fair.",
+   "Inland waterways can be a good theme to base a holiday around.",
+   "The first cases of the disease this season were reported in late July.",
+   "It's worth half an hour to stroll about the intriguing village."
   ]
  }
 }
