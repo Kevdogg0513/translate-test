@@ -1,3 +1,4 @@
 The recordings in this folder come from FLEURS (https://huggingface.co/datasets/google/fleurs) by Google,
 licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). They were trimmed, brought to the same volume and
-joined; the "cafe" versions also have room echo and the voices of other FLEURS speakers mixed in as background.
+joined with pauses; room echo and the voices of other FLEURS speakers were mixed in as background.
+lead.mp3 is a second of John F. Kennedy's inaugural address (1961, public domain).

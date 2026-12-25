@@ -1,53 +1,74 @@
 {
  "de": {
-  "seconds": 35.2,
+  "seconds": 38.9,
+  "starts": [
+   0.9,
+   6.82,
+   14.64,
+   24.08,
+   31.7
+  ],
   "text": [
    "Es ist also möglich, dass der Vermerk einfach als Kennzeichnung hinzugefügt wurde.",
    "Casablanca ist einer der uninteressantesten Orte zum Shoppen in ganz Marokko.",
-   "Die meisten modernen Forschungsteleskope sind gewaltige Einrichtungen in entlegenen Gebieten mit günstigen atmosphärischen Bedingungen.",
-   "Dieses Sediment war nötig, um Sandbänke und Strände zu bilden, die als Lebensräume für Wildtiere dienten.",
-   "Die Höhle befindet sich auf der Spitze eines der Berge nördlich von Mekka und ist vom Rest der Welt völlig isoliert."
+   "Er wurde infolgedessen in das Addenbrooke’s Hospital in Cambridge verlegt.",
+   "Diese Paare können sich für einen Adoptionsplan für ihr Baby entscheiden.",
+   "Das stimmt allerdings nicht. Obwohl auf der Rückseite des Schriftstücks etwas geschrieben steht, handelt es sich nicht um eine Schatzkarte."
   ],
   "ref": [
    "So, it is likely that the notation was added simply as a label.",
    "Casablanca is one of the least interesting places to shop in all of Morocco.",
-   "Most modern research telescopes are enormous facilities in remote areas with favorable atmospheric conditions.",
-   "This sediment was necessary for creating sandbars and beaches, which served as wildlife habitats.",
-   "Resting on the top of one of the mountains north of Mecca, the cave is completely isolated from the rest of the world."
+   "He was subsequently relocated to Addenbrooke's Hospital in Cambridge.",
+   "These couples may choose to make an adoption plan for their baby.",
+   "However, that is not true. Although there is something written on the back of the document, it is not a treasure map."
   ]
  },
  "hr": {
-  "seconds": 40.3,
+  "seconds": 37.3,
+  "starts": [
+   0.9,
+   9.6,
+   17.52,
+   23.12,
+   31.22
+  ],
   "text": [
    "Omogućio je izum vlaka, automobila i mnogih drugih prijevoznih sredstava.",
    "Mnogi ih ne doživljavaju kao o dinosaure jer imaju perje i mogu letjeti.",
-   "Ipak, poslušajte savjete vlasti, poštujte sve znakove i držite se sigurnosnih upozorenja.",
-   "Što je manja napetost, to je pozitivnija prisutna životna sila. Svatko ima potencijal za naći apsolutni mir i zadovoljstvo.",
-   "Kuće i odjeću izrađujemo od biljaka. Većina namirnica koje jedemo su biljke. Bez biljaka životinje ne bi mogle preživjeti."
+   "Bolest nose svinje, a potom je komarci prenose na ljude.",
+   "Ovo je važan način za razlikovanje nekih glagola od objekata.",
+   "Ipak, poslušajte savjete vlasti, poštujte sve znakove i držite se sigurnosnih upozorenja."
   ],
   "ref": [
    "It has brought us the train, the car, and many other transportation devices.",
    "Many people don't think about them as dinosaurs because they have feathers and can fly.",
-   "Still, take advice from authorities, obey all signs, and pay close attention to safety warnings.",
-   "The lower the tension, the more positive the life force present. Every person has the potential to find absolute peace and contentment.",
-   "We make our houses from plants and make clothes from plants. Most foods that we eat are plants. Without plants, animals could not survive."
+   "The disease is carried by pigs, which then migrates to humans through mosquitos.",
+   "This is an important way to distinguish between some verbs and objects.",
+   "Still, take advice from authorities, obey all signs, and pay close attention to safety warnings."
   ]
  },
  "ko": {
-  "seconds": 42.3,
+  "seconds": 40.7,
+  "starts": [
+   0.9,
+   6.44,
+   20.06,
+   26.06,
+   33.16
+  ],
   "text": [
-   "그래도 관계자의 조언을 듣고 모든 표지판을 지키고, 안전 경고에 세심한 주의를 기울여야 합니다.",
+   "하지만 여전히 새에는 공룡처럼 보이게 하는 것들이 많습니다.",
    "원단이 너무 뜨거워지지 않도록 주의하세요(원단이 수축하거나 그을릴 수 있습니다).",
-   "합금은 기본적으로 금속 두 개 이상의 혼합물이다. 주기율표 상에 원소가 많이 있다는 것을 잊지 마라.",
-   "보통 관광객들과 행상인들의 소리를 항상 듣게 된다. 빛과 소리의 이야기는 마치 이야기책 같다.",
-   "홍콩 섬은 홍콩 영토에 홍콩이라는 이름을 부여한 곳이자 많은 관광객들이 주안점으로 여기는 곳이다."
+   "교전이 발발한 직후 영국은 독일에 대한 해상 봉쇄를 시작한다.",
+   "오늘날 날개를 접을 수 없는 곤충은 잠자리와 파리밖에 없습니다.",
+   "그래도 관계자의 조언을 듣고 모든 표지판을 지키고, 안전 경고에 세심한 주의를 기울여야 합니다."
   ],
   "ref": [
-   "Still, take advice from authorities, obey all signs, and pay close attention to safety warnings.",
+   "But there are a lot of things about birds that still look like a dinosaur.",
    "Be careful not to allow fabric to become too hot (which can cause shrinkage, or in extreme cases, scorch).",
-   "Alloys are basically a mixture of two or more metals. Don't forget that there are many elements on the periodic table.",
-   "Usually you always here the sound of tourists and vendors. The story of the sound and light is just like a story book.",
-   "Hong Kong Island gives the territory of Hong Kong its name and is the place that many tourists regard as the main focus."
+   "Soon after the outbreak of hostilities, Britain initiated a naval blockade of Germany.",
+   "Today, the only insects that cannot fold back their wings are dragon flies and mayflies.",
+   "Still, take advice from authorities, obey all signs, and pay close attention to safety warnings."
   ]
  }
 }
