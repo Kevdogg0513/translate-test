@@ -65,9 +65,9 @@
   #latest { position:sticky; bottom:12px; display:block; margin:0 auto; border:1px solid var(--line); background:#1a1f25; border-radius:999px; padding:9px 16px; font-size:14px; }
 
   footer { padding:8px 18px 12px; }
-  .chip { position:relative; display:table; margin:0 auto 10px; padding:8px 14px; border:1px solid var(--line); border-radius:999px; font-size:15px; color:var(--mid); }
-  .chip i { font-style:normal; } .chip span { color:var(--fg); font-weight:600; } .chip span::after { content:' ▾'; color:var(--mid); font-weight:400; } .chip select { position:absolute; inset:0; width:100%; opacity:0; font-size:16px; }
-  .chip:focus-within { outline:2px solid var(--blue); outline-offset:2px; }
+  .chip { display:block; margin:0 auto 10px; padding:9px 15px; border:1px solid var(--line); border-radius:999px; background:#1a1f25; font-size:15px; color:var(--mid); }
+  .chip span::after { content:' ›'; color:var(--blue); font-weight:700; }
+  #how p { color:var(--mid); margin:0 0 12px; } #how ol { margin:0 0 12px; padding-left:22px; } #how li { margin:9px 0; } #how .note { margin-top:9px; } .link { background:none; border:0; padding:6px 0 0; color:var(--blue); font-size:14px; text-align:left; }
   #go { position:relative; overflow:hidden; width:100%; height:62px; border:0; border-radius:18px; background:var(--blue); color:#00131d; font-size:19px; font-weight:700; }
   #go span { position:relative; }
   #go i { position:absolute; inset:0; background:#2c4a39; transform-origin:left; transform:scaleX(var(--lvl, 0)); transition:transform .1s linear; }
@@ -102,7 +102,7 @@
   .say { margin-top:10px; font-size:15px; line-height:1.42; } .say.good { color:var(--green); } .say.bad { color:var(--red); }
   .res { margin-top:12px; border:1px solid var(--line); border-radius:12px; padding:12px; font-size:15px; line-height:1.4; }
   .res b { display:block; margin-bottom:4px; } .res div { color:var(--mid); margin-top:4px; }
-  .res table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; } .res th { font-weight:400; color:var(--dim); text-align:right; padding:3px 0; } .res td { text-align:right; padding:5px 0; border-top:1px solid var(--line); } .res :is(td,th):first-child { text-align:left; }
+  .res table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; } .res th { font-weight:400; color:var(--dim); text-align:right; padding:3px 0; } .res td { text-align:right; padding:5px 0; border-top:1px solid var(--line); } .res :is(td,th):first-child { text-align:left; } .res td small { display:block; font-size:12px; color:var(--dim); }
   a { color:var(--blue); }
   @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 </style>
@@ -134,7 +134,7 @@
   <button id="latest" hidden>Latest ↓</button>
 </main>
 
-<footer><label id="mostly" class="chip" hidden><i id="mainWord">Mostly </i><span id="mainName"></span><select id="main1" aria-label="Language spoken most"></select></label><button id="go"><i></i><span id="goText">Start listening</span></button></footer>
+<footer><button id="route" class="chip" hidden><span></span></button><button id="go"><i></i><span id="goText">Start listening</span></button></footer>
 
 <dialog id="settings" aria-label="Settings">
   <div class="sheet">
@@ -150,7 +150,7 @@
 
     <section>
       <div class="row"><label for="main2">Language spoken most</label><select id="main2"></select></div>
-      <p class="note">Google listens with this language in mind. Every other language is still recognised.</p>
+      <p class="note">Every language is recognised by itself. Choose one only if Google keeps mistaking it for another.</p>
     </section>
 
     <section>
@@ -170,13 +170,14 @@
     <section>
       <div class="row"><label for="size">Text size</label><select id="size"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></div>
       <div class="row"><label for="orig">Show the original underneath</label><select id="orig"><option value="on">Yes</option><option value="off">No</option></select></div>
-      <div class="row"><label for="mic">Microphone</label><select id="mic"><option value="phone">iPhone</option><option value="headset">AirPods</option><option value="auto">Automatic</option></select></div>
-      <p class="note">The iPhone’s microphone hears other people best. AirPods are built to pick up you.</p>
+      <div class="row"><label for="mic">Microphone</label><select id="mic"><option value="phone">iPhone</option><option value="headset">AirPods</option></select></div>
+      <p class="note">The iPhone’s microphone hears other people best.</p>
+      <button id="micHelp" class="link">How to use it with AirPods in</button>
     </section>
 
     <section>
       <h3>Accuracy test</h3>
-      <p class="note">Runs public recordings in German, Korean and other languages with café noise through the translator and scores the result. Nothing is played out loud. Takes a bit under two minutes. Keep the app open.</p>
+      <p class="note">Runs public recordings in several languages, one of them very rapid, through the translator at three speeds and picks the best speed. Nothing is played out loud. Takes a bit under two minutes. Keep the app open.</p>
       <button id="test" class="btn">Start the accuracy test</button>
       <div id="results"></div>
     </section>
@@ -189,14 +190,35 @@
 
     <section>
       <button id="copy" class="btn">Copy log</button>
-      <p class="note">Conversations and the log disappear when you close the app. Test recordings: FLEURS by Google, CC BY 4.0, partly with added café noise. Version <span id="ver"></span></p>
+      <p class="note">Conversations and the log disappear when you close the app. Test recordings: FLEURS by Google, CC BY 4.0, partly with added café noise or sped up. Version <span id="ver"></span></p>
     </section>
+  </div>
+</dialog>
+
+<dialog id="how" aria-label="Microphone and voice">
+  <div class="sheet">
+    <div class="bar"><h2 tabindex="-1" autofocus id="howTitle"></h2><button class="done" id="howDone">Done</button></div>
+    <div id="howMic">
+      <p>With AirPods in, your iPhone uses their microphone. It is made for your own voice. The iPhone’s hears other people better, and you can choose it, but only while the app is listening:</p>
+      <ol>
+        <li>Swipe down from the top right corner of the screen.</li>
+        <li>At the top, tap <b id="howApp"></b>.</li>
+        <li>Tap <b>Input</b> and choose <b>iPhone Microphone</b>.</li>
+      </ol>
+      <p class="note">The app switches over by itself. If the voice ever came out of the iPhone instead of your AirPods, the app would mute it.</p>
+    </div>
+    <div id="howLoud">
+      <p>Your iPhone sent the voice to its own loudspeaker instead of your AirPods, so the app muted it. The captions go on as before.</p>
+      <button id="howPods" class="btn main">Use the AirPods’ microphone</button>
+      <p class="note">Then the voice stays in your AirPods. They hear other people less well.</p>
+      <button id="howAloud" class="btn">Play it out loud</button>
+    </div>
   </div>
 </dialog>
 
 <script>
 'use strict';
-const VERSION = '1.3';
+const VERSION = '1.4';
 const SR = 16000;                                   // Google wants 16 kHz mono PCM
 const HOST = 'generativelanguage.googleapis.com';
 const API = `https://${HOST}/v1beta/models/`;
@@ -235,8 +257,9 @@ const cfg = {
   speak: store.get('speak', 'on'),                                                     // on = in headphones, always, off
   voice: store.get('voice3', store.get('voice2') === 'same' ? 'same' : 'Kore'),
   size: store.get('size', 'm'), orig: store.get('orig', 'on'),
-  mic: store.get('mic3', 'phone'),
-  main: store.get('main', 'de'),                                                       // the language to expect most; any other one may come up
+  mic: store.get('mic3', 'phone') === 'headset' ? 'headset' : 'phone',
+  main: store.get('main', 'auto'),                                                     // the language to expect most; any other one may come up
+  pace: clamp(+store.get('pace', 1.3) || 1.3, 1, 1.6),                                 // how much faster than real time Google works, see Stretch
 };
 const nameList = () => [...new Set(cfg.names.split(/[\n,;]/).map(s => s.trim()).filter(Boolean))].slice(0, 100);
 
@@ -350,6 +373,31 @@ class Resampler {
   }
 }
 
+// Google hands out its English voice in step with the sound it gets: a second of voice for a second of sound. So a rapid
+// speaker leaves it too little time, and it falls behind. The way around: the sound goes to Google slowed down (1.3 = thirty
+// percent longer, at the same pitch) and that much faster than real time, and the voice that comes back is played that much
+// quicker. Google gets more time for every word, and everything arrives sooner. Short overlapping slices, each cut where it
+// continues the one before best (WSOLA).
+class Stretch {
+  constructor() { this.x = new Float32Array(0); this.at = 0; this.next = 0; this.first = true; this.tail = new Float32Array(200); this.win = Float32Array.from({ length: 400 }, (_, i) => 0.5 - 0.5 * Math.cos(Math.PI * i / 200)); }
+  fit(a, b) { let s = 0, e = 1e-6; const x = this.x; for (let i = 0; i < 200; i += 2) { s += x[a + i] * x[b + i]; e += x[a + i] ** 2; } return s / Math.sqrt(e); }
+  run(pcm, rate) {
+    const old = this.x, x = this.x = new Float32Array(old.length + pcm.length), out = []; x.set(old); for (let i = 0; i < pcm.length; i++) x[old.length + i] = pcm[i];
+    while (Math.max(this.at + 140, this.next) + 400 <= x.length) {
+      let q = this.next; const aim = Math.round(this.at), from = Math.max(0, aim - 140), to = aim + 140;
+      if (q < from || q > to) {                                                           // as long as possible the sound simply goes on
+        let best = -Infinity; q = aim;
+        for (let k = from; k <= to; k += 4) { const f = this.fit(k, this.next); if (f > best) { best = f; q = k; } }
+        for (let k = Math.max(from, q - 3), end = Math.min(to, q + 3); k <= end; k++) { const f = this.fit(k, this.next); if (f > best) { best = f; q = k; } }
+      }
+      const y = new Int16Array(200); for (let i = 0; i < 200; i++) { y[i] = Math.round(clamp(this.tail[i] + (this.first ? 1 : this.win[i]) * x[q + i], -32767, 32767)); this.tail[i] = this.win[200 + i] * x[q + 200 + i]; }
+      out.push(y); this.first = false; this.next = q + 200; this.at += 200 / rate;
+    }
+    const cut = Math.max(0, Math.floor(Math.min(this.at - 140, this.next))); if (cut) { this.x = x.slice(cut); this.at -= cut; this.next -= cut; }
+    const all = new Int16Array(out.length * 200); out.forEach((y, i) => all.set(y, i * 200)); return all;
+  }
+}
+
 // Brings every voice to the loudness Google expects, however far away it is. iPhones hand over the plain microphone very
 // quietly, with voices around -60 dB, and Google takes anything that quiet for background noise. The gain follows the
 // voices only, so pauses are not blown up, and a limiter catches whatever is suddenly loud.
@@ -420,96 +468,165 @@ function newContext(rate) {
   return new AC();
 }
 
+// In-place Fourier transform of a power of two, for comparing sounds.
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const h = len >> 1, wr = Math.cos(2 * Math.PI / len), wi = -Math.sin(2 * Math.PI / len);
+    for (let i = 0; i < n; i += len) for (let k = 0, cr = 1, ci = 0; k < h; k++) {
+      const a = i + k, b = a + h, xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr; re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+      const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+    }
+  }
+}
+
+// Does the microphone hear the app's own voice? Then the iPhone plays it out loud instead of sending it to the headphones. No
+// page can ask an iPhone where its sound goes, but an echo gives it away: what was played turns up in the recording as one
+// sharp peak at a fixed delay. Loudspeakers score 20 to 300 here, headphones below 12.
+class Echo {
+  constructor() { this.N = 1 << 15; this.W = 24000; this.reset(); }                       // the last three seconds at 8 kHz
+  reset() { this.m = new Float32Array(this.W); this.v = new Float32Array(this.W); this.on = []; this.talk = 0; this.sm = this.sv = this.k = 0; this.last = 0; this.pause = 1000; }
+  // m: from the microphone, v: what the app played at the same time (null when silent). Now and then returns a finding.
+  push(m, v, rate) {
+    const k = Math.max(1, Math.round(rate / 8000)), n = Math.floor((this.k + m.length) / k), M = new Float32Array(n), V = new Float32Array(n); let j = 0, e = 0;
+    for (let i = 0; i < m.length; i++) { this.sm += m[i]; if (v) { this.sv += v[i]; e += v[i] * v[i]; } if (++this.k === k) { M[j] = this.sm / k; V[j++] = this.sv / k; this.sm = this.sv = this.k = 0; } }
+    for (const [a, b] of [[this.m, M], [this.v, V]]) { a.copyWithin(0, j); a.set(b.subarray(0, j), a.length - j); }
+    const loud = e / m.length > 1e-5; this.on.push([j, loud]); if (loud) this.talk += j; for (let sum = this.on.reduce((s, x) => s + x[0], 0); sum - this.on[0][0] >= this.W;) { const [c, was] = this.on.shift(); sum -= c; if (was) this.talk -= c; }
+    if (this.talk < 0.8 * rate / k || now() - this.last < this.pause) return null;
+    this.last = now(); return this.check(rate / k);
+  }
+  check(rate) {
+    const { N, W } = this, re = new Float32Array(N), im = new Float32Array(N), n = 512, lags = Math.round(0.7 * rate); re.set(this.v); im.set(this.m); fft(re, im);
+    // both spectra come out of one transform; what is left is their phase difference, transformed back
+    const cr = new Float32Array(N), ci = new Float32Array(N);
+    for (let i = 0; i < N; i++) { const j = (N - i) & (N - 1), vr = re[i] + re[j], vi = im[i] - im[j], mr = im[i] + im[j], mi = re[j] - re[i], a = mr * vr + mi * vi, b = mi * vr - mr * vi, z = Math.hypot(a, b) + 1e-20; cr[i] = a / z; ci[i] = -b / z; }
+    fft(cr, ci); let at = 0; for (let i = 1; i < lags; i++) if (cr[i] > cr[at]) at = i;
+    let sum = 0, c = 0; for (let i = 0; i < lags; i++) if (Math.abs(i - at) > 24) { sum += cr[i] * cr[i]; c++; }
+    // how much of the recording is the app's own voice
+    const Pv = new Float64Array(n / 2), Pm = new Float64Array(n / 2), Xr = new Float64Array(n / 2), Xi = new Float64Array(n / 2), back = Math.max(0, at - 32); let top = 0, segs = 0; for (const x of this.v) top += x * x; top = 0.01 * top / W;
+    for (let i = 0; i + n <= W; i += 256) {
+      const a = new Float32Array(n), b = new Float32Array(n); let e = 0;
+      for (let k = 0; k < n; k++) { const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * k / n), x = i + k - back >= 0 ? this.v[i + k - back] : 0; e += x * x; a[k] = w * x; b[k] = w * this.m[i + k]; }
+      if (e / n < top) continue; segs++; fft(a, b);
+      for (let k = 1; k < n / 2; k++) { const j = n - k, vr = a[k] + a[j], vi = b[k] - b[j], mr = b[k] + b[j], mi = a[j] - a[k]; Pv[k] += vr * vr + vi * vi; Pm[k] += mr * mr + mi * mi; Xr[k] += mr * vr + mi * vi; Xi[k] += mi * vr - mr * vi; }
+    }
+    let own = 0, all = 1e-20; for (let k = 1; k < n / 2; k++) { own += (Xr[k] ** 2 + Xi[k] ** 2) / (Pv[k] + 1e-20); all += Pm[k]; }
+    return { score: cr[at] / (Math.sqrt(sum / c) + 1e-20), delay: at / rate * 1000, share: segs > 2 ? Math.max(0, (own / all - 1 / segs) / (1 - 1 / segs)) : 0 };
+  }
+}
+
 // ───────────────────────── microphone ─────────────────────────
-const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor {
-  constructor() { super(); this.b = new Float32Array(2048); this.n = 0; }
+const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor {                 // first input: the microphone, second: the app's own voice
+  constructor() { super(); this.fresh(); }
+  fresh() { this.b = new Float32Array(2048); this.v = new Float32Array(2048); this.n = 0; this.on = false; }
   process(inputs) {
-    const ch = inputs[0];
+    const ch = inputs[0], own = inputs[1];
     if (ch && ch.length) for (let i = 0; i < ch[0].length; i++) {
       let v = 0; for (let c = 0; c < ch.length; c++) v += ch[c][i];
-      this.b[this.n++] = v / ch.length;
-      if (this.n === this.b.length) { this.port.postMessage(this.b, [this.b.buffer]); this.b = new Float32Array(2048); this.n = 0; }
+      this.b[this.n] = v / ch.length; if (own && own.length && own[0][i]) { this.v[this.n] = own[0][i]; this.on = true; }
+      if (++this.n === 2048) { this.port.postMessage([this.b, this.on ? this.v : null], this.on ? [this.b.buffer, this.v.buffer] : [this.b.buffer]); this.fresh(); }
     }
     return true;
   }
 });`;
 let tapUrl = '';
-const isPhoneMic = d => /iphone|ipad|built-?in|internal/i.test(d.label);
+const isPhoneMic = d => /iphone|ipad|built-?in|internal/i.test(d.label), isHeadphone = d => /airpod|buds|beats|head|ear ?pod/i.test(d.label);
 const stopStream = s => s && s.getTracks().forEach(t => { t.onended = t.onmute = null; t.stop(); });
 
 class Mic {
-  constructor(h) { this.h = h; this.gen = 0; this.method = 'worklet'; this.sig = ''; this.lastOpen = 0; this.wanted = false; }
+  constructor(h) { this.h = h; this.gen = 0; this.method = 'worklet'; this.sig = ''; this.lastOpen = 0; this.wanted = this.loud = false; this.id = this.kind = ''; }
+
+  // AirPods for listening and the iPhone's microphone for hearing: Safari can't do that by itself. As soon as a page picks the
+  // iPhone's microphone while AirPods are connected, the voice comes out of the iPhone. Since iOS 26 the owner can choose the
+  // microphone in Control Center, and that does not touch the AirPods. So with the voice on, the page takes the microphone the
+  // iPhone offers, and it only picks one itself when nothing is to be heard.
+  plan(devs) {
+    const ins = devs.filter(d => d.kind === 'audioinput'), other = ins.find(d => !isPhoneMic(d)), headset = !!other || devs.some(d => d.kind === 'audiooutput' && isHeadphone(d));
+    const want = cfg.mic === 'headset' ? other : cfg.speak === 'off' && other ? ins.find(isPhoneMic) : null;
+    return { id: want ? want.deviceId : '', label: want ? want.label : '', echo: cfg.speak === 'always' && (!headset || this.loud), headset };      // echo removal makes iPhones suppress distant voices, so it is only used when the voice plays out loud
+  }
+  async list() { return (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter(d => /^audio/.test(d.kind) && d.label); }
 
   async pick() {
     const md = navigator.mediaDevices;
     if (!md || !md.getUserMedia) throw Object.assign(new Error('no microphone access in this browser'), { name: 'NotSupportedError' });
-    const list = async () => (await md.enumerateDevices().catch(() => [])).filter(d => d.kind === 'audioinput' && d.label);
-    // Echo removal makes iPhones suppress distant voices, so it is only used when the voice plays out loud.
-    const plan = devs => {
-      const headset = devs.some(d => !isPhoneMic(d)), want = cfg.mic === 'phone' ? devs.find(isPhoneMic) : cfg.mic === 'headset' ? devs.find(d => !isPhoneMic(d)) : null;
-      return { id: want ? want.deviceId : '', label: want ? want.label : '', echo: !headset && cfg.speak === 'always', headset };
-    };
     const get = p => md.getUserMedia({ audio: { echoCancellation: p.echo, noiseSuppression: false, autoGainControl: true, ...(p.id ? { deviceId: { exact: p.id } } : p.guess ? { deviceId: { ideal: p.guess } } : {}) } });
-    let p = plan(await list()), s; if (!p.id && cfg.mic === 'phone') p.guess = store.get('mic.id', '');      // the names are hidden until the first access
+    let p = this.plan(await this.list()), s; if (!p.id && cfg.speak === 'off' && cfg.mic === 'phone') p.guess = store.get('mic.id', '');      // the names are hidden until the first access
     try { s = await get(p); } catch (e) { if (!p.id || e.name === 'NotAllowedError') throw e; s = await get({ ...p, id: '' }); }
     // Names of microphones are only visible once access is granted, so the first choice may need correcting.
-    const q = plan(await list()), got = s.getAudioTracks()[0];
+    const devs = await this.list(), q = this.plan(devs), got = s.getAudioTracks()[0];
     if ((q.id && got.label !== q.label) || q.echo !== p.echo) {
       stopStream(s);
       try { s = await get(q); } catch { s = await get({ ...q, id: '' }); }
     }
-    this.headset = q.headset; this.echo = q.echo; if (cfg.mic === 'phone' && q.id) store.set('mic.id', q.id);
+    this.headset = q.headset; this.echo = q.echo; this.id = q.id; if (cfg.speak === 'off' && cfg.mic === 'phone' && q.id) store.set('mic.id', q.id);
+    const names = k => devs.filter(d => d.kind === k).map(d => d.label).join(', ') || '-', all = `in ${names('audioinput')} | out ${names('audiooutput')}`; if (all !== this.seen) log(`sound devices: ${this.seen = all}`);
     return s;
   }
+  // The voice was switched on or off, or a setting changed: does that call for another microphone?
+  async again(why) { if (!this.stream) return; const p = this.plan(await this.list()); if (p.echo !== this.echo || p.id !== this.id) this.reopen(why); }
 
   async open() {
     this.close(); this.wanted = true; this.mutedAt = 0; this.lastOpen = now();
-    const gen = this.gen;
-    const stream = await this.pick();
+    const gen = this.gen, stream = await this.pick();
     if (gen !== this.gen) return stopStream(stream);
-    this.stream = stream;
-    const track = stream.getAudioTracks()[0], rate = (track.getSettings && track.getSettings().sampleRate) || 0;
+    this.stream = stream; await this.wire(gen);
+  }
+
+  // Another microphone was chosen in Control Center. The recording simply goes on with it, and asking for one again might undo the
+  // choice, so only the sound engine is built anew, to fit the new one.
+  async rewire() {
+    log(`mic: ${this.label} → ${this.stream.getAudioTracks()[0].label}`); this.unwire(); this.lastOpen = now(); const gen = ++this.gen, p = this.plan(await this.list()); if (gen !== this.gen) return;
+    if (p.echo !== this.echo || p.id !== this.id) return this.reopen('another microphone'); this.headset = p.headset;            // it may also be the AirPods that are gone
+    try { await this.wire(gen); } catch (e) { log(`mic: ${e.name} ${e.message}`); this.reopen('another microphone'); }
+  }
+
+  async wire(gen) {
+    const stream = this.stream, track = stream.getAudioTracks()[0], rate = (track.getSettings && track.getSettings().sampleRate) || 0;
     // With AirPods connected an iPhone runs sound at 24 kHz while its microphone records at 48 kHz, and Safari's own
     // conversion between the two garbles speech. Running at the microphone's rate keeps Safari's converter out of it.
     let ctx = newContext(rate || (/iPhone|iPad/.test(navigator.userAgent) ? 48000 : 0)), src;
     try { src = ctx.createMediaStreamSource(stream); }
     catch (e) { log(`mic: ${e.name} at ${ctx.sampleRate} Hz, using the default`); ctx.close(); ctx = newContext(0); src = ctx.createMediaStreamSource(stream); }
     this.ctx = ctx; this.src = src; this.rs = new Resampler(ctx.sampleRate);
-    this.frames = 0; this.first = 0; this.last = 0; this.measured = false; this.label = track.label || 'microphone';
-    log(`mic: ${this.label}, records at ${rate || '?'} Hz, app at ${ctx.sampleRate} Hz, headphones ${this.headset ? 'yes' : 'no'}, echo removal ${this.echo ? 'on' : 'off'}`);
+    this.frames = 0; this.first = 0; this.last = 0; this.measured = false; this.label = track.label || 'microphone'; this.kind = !this.headset || isPhoneMic(track) ? 'phone' : 'headset';
+    log(`mic: ${this.label}${this.id ? ' (picked by the app)' : ''}, records at ${rate || '?'} Hz, app at ${ctx.sampleRate} Hz, headphones ${this.headset ? 'yes' : 'no'}, echo removal ${this.echo ? 'on' : 'off'}`);
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
     await Promise.all([this.tap(gen), this.h.onEngine(ctx)]);
     if (gen !== this.gen) return;
+    this.h.onOpen(this.node && this.node.port ? this.node : null);
     track.onended = () => this.reopen('microphone was taken away');
     track.onmute = track.onunmute = () => this.watch();
     this.timer = setInterval(() => this.watch(), 500);
-    setTimeout(() => this.signature().then(s => { if (gen === this.gen) this.sig = s; }), 1500);
+    setTimeout(() => gen === this.gen && this.compare(true), 1500);
   }
 
   async tap(gen) {
-    const give = x => {
+    const give = (x, own) => {
       if (gen !== this.gen) return;
       this.last = now(); if (!this.first) this.first = this.last; else this.frames += x.length;
-      this.h.onSamples(this.rs.push(x));
+      this.h.onSamples(this.rs.push(x)); this.h.onBoth(x, own, this.ctx.sampleRate);
     };
     if (this.method === 'worklet' && this.ctx.audioWorklet) {
       try {
         tapUrl ||= URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
         await this.ctx.audioWorklet.addModule(tapUrl);
         if (gen !== this.gen) return;
-        const n = new AudioWorkletNode(this.ctx, 'tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
-        n.port.onmessage = e => give(e.data);
+        const n = new AudioWorkletNode(this.ctx, 'tap', { numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [1] });
+        n.port.onmessage = e => give(...e.data);
         this.src.connect(n); n.connect(this.ctx.destination); this.node = n; return;
       } catch (e) { log(`mic: worklet not usable (${e.name})`); this.method = 'script'; }
     }
     const p = this.ctx.createScriptProcessor(4096, 1, 1);
-    p.onaudioprocess = e => give(new Float32Array(e.inputBuffer.getChannelData(0)));
+    p.onaudioprocess = e => give(new Float32Array(e.inputBuffer.getChannelData(0)), null);
     this.src.connect(p); p.connect(this.ctx.destination); this.node = p;
   }
 
   watch() {
     const c = this.ctx, track = this.stream && this.stream.getAudioTracks()[0], t = now(); if (!c || !track) return;
     if (track.readyState === 'ended') return this.reopen('microphone ended');
+    if (track.label && track.label !== this.label) return this.rewire();
     if (c.state !== 'running' || track.muted) {                                          // a call or Siri has the microphone
       this.mutedAt ||= t; this.h.onPaused(true);
       if (c.state !== 'running') c.resume().catch(() => {});
@@ -549,17 +666,24 @@ class Mic {
   stop(hold) { this.run = null; this.reopening = false; this.close(hold); }
   back() { if (this.last) this.last = now(); this.watch(); }                            // the page was asleep: give the sound a moment to return
 
-  async signature() { return (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter(d => d.kind === 'audioinput').map(d => d.label).sort().join('|'); }
   // AirPods going in or out changes the sound setup, so start the microphone afresh.
-  async devicesChanged() { if (!this.stream || now() - this.lastOpen < 3000) return; const s = await this.signature(); if (this.sig && s !== this.sig) this.reopen('headphones changed'); }
+  async compare(first = false) {
+    const gen = this.gen, d = await this.list(), sig = d.filter(x => x.kind === 'audioinput').map(x => x.label).sort().join('|'); if (gen !== this.gen) return;
+    if ((first || sig === this.sig) && this.plan(d).headset === this.headset) this.sig = sig; else { this.loud = false; this.reopen('headphones changed'); }
+  }
+  devicesChanged() {
+    if (!this.stream) return; clearTimeout(this.later);
+    const early = 3000 - (now() - this.lastOpen); if (early > 0) this.later = setTimeout(() => this.devicesChanged(), early + 50); else this.compare();      // opening the microphone causes such a change itself
+  }
 
-  close(hold) {                                                                          // hold: a promise the sound engine waits for, such as the last spoken words
-    this.gen++; this.wanted = false; clearInterval(this.timer);
+  unwire(hold) {                                                                         // hold: a promise the sound engine waits for, such as the last spoken words
+    clearInterval(this.timer); clearTimeout(this.later);
     try { this.node && this.node.disconnect(); this.src && this.src.disconnect(); } catch {}
     if (this.node && this.node.port) this.node.port.onmessage = null;
     if (this.ctx) { const c = this.ctx, end = () => c.close().catch(() => {}); if (hold) hold.then(end, end); else end(); }
-    stopStream(this.stream); this.ctx = this.src = this.node = this.stream = null;
+    this.ctx = this.src = this.node = null;
   }
+  close(hold) { this.gen++; this.wanted = false; this.unwire(hold); stopStream(this.stream); this.stream = null; }
 }
 
 // ───────────────────────── live translation (Google Live API) ─────────────────────────
@@ -569,7 +693,8 @@ function profiles() {                                                           
   const tell = cfg.main === 'auto' ? '' : cfg.main, list = [{ model: FAST, tell, names, voice: v }, { model: FAST, tell, names, voice: k }, { model: FAST, voice: k }, { model: FAST }, { model: OLDER }];
   return list.filter((p, i) => list.findIndex(q => q.model === p.model && !q.tell === !p.tell && !q.names === !p.names && (q.voice || '') === (p.voice || '')) === i);
 }
-let profileAt = 0;
+let profileAt = 0, slowUntil = +store.get('slow', 0);
+const paceOf = p => p.pace || (p.model === FAST && Date.now() > slowUntil ? cfg.pace : 1);        // see Stretch
 
 function setupFor(p) {
   const setup = {
@@ -592,13 +717,14 @@ function problem(code, reason) {
   return reason && [1002, 1003, 1007, 1008].includes(code) ? 'setup' : 'network';
 }
 
+const voiceRate = d => +(/rate=(\d+)/.exec(d.mimeType || '') || [0, 24000])[1];
 const SILENCE = new Int16Array(SR / 10);
 const STREAM_END = JSON.stringify({ realtimeInput: { audioStreamEnd: true } });
 const KEEP = 200;                                                                     // twenty seconds of sound are kept for a new connection
 
 class Live {
   constructor(key, h, only = null) {
-    Object.assign(this, { key, h, only, step: 0, recent: [], from: 0, overlap: 0, end: 0, active: null, opening: null, next: null, all: new Set(), state: 'connecting', over: false, fails: 0, renewed: -1e9, spacing: 6000, patience: 6 });
+    Object.assign(this, { key, h, only, step: 0, recent: [], from: 0, overlap: 0, end: 0, active: null, opening: null, next: null, all: new Set(), state: 'connecting', over: false, fails: 0, renewed: -1e9, spacing: 6000, patience: 6, sent: 0, got: 0 });
     this.open('start');
   }
   set(state) { if (this.state !== state) { this.state = state; this.h.onState(state); } }
@@ -607,8 +733,9 @@ class Live {
     if (this.over || this.opening) return;
     clearTimeout(this.timer);
     const list = this.only || profiles(), p = list[Math.min(this.only ? this.step : profileAt, list.length - 1)];
-    const c = this.opening = { p, planned, ready: false, born: now(), lastSent: 0, lastText: 0, waiting: 0, heard: '', talk: 0, talkFrom: 0, queue: null, after: null };
-    log(`live: connecting to ${p.model}${p.names ? ' + names' : ''}${p.tell ? ` + ${p.tell.length > 3 ? 'languages' : 'mostly ' + p.tell}` : ''}${p.codes ? ' + codes' : ''}${p.voice ? ' + ' + p.voice : ''} (${why})`);
+    const c = this.opening = { p, planned, ready: false, born: now(), lastSent: 0, lastText: 0, waiting: 0, heard: '', talk: 0, talkFrom: 0, queue: null, after: null, pace: paceOf(p), slow: null, sent: 0, got: 0, flow: [], ratio: 1, slowAt: 0, least: 99, owesAt: 0 };
+    if (c.pace > 1) c.slow = new Stretch();
+    log(`live: connecting to ${p.model} ×${c.pace}${p.names ? ' + names' : ''}${p.tell ? ` + ${p.tell.length > 3 ? 'languages' : 'mostly ' + p.tell}` : ''}${p.codes ? ' + codes' : ''}${p.voice ? ' + ' + p.voice : ''} (${why})`);
     try { c.ws = new WebSocket(`${WS_URL}?key=${encodeURIComponent(this.key)}`); }
     catch (e) { this.opening = null; return this.fatal('key', e.message); }
     // Replies are binary frames. Read as Blobs they finish out of order and scramble the words.
@@ -626,9 +753,11 @@ class Live {
     if (m.setupComplete) return this.ready(c);
     if (m.error) log(`live: error ${JSON.stringify(m.error).slice(0, 240)}`);
     if (m.goAway) { log(`live: Google ends this connection in ${m.goAway.timeLeft || 'a moment'}`); c.leaving = true; this.open('planned change-over', true); }
-    if (!m.serverContent) return;
-    if (c.queue) c.queue.push(m.serverContent); else this.take(c, m.serverContent);       // the connection before this one finishes its sentence first
+    const s = m.serverContent; if (!s) return;
+    for (const d of this.sounds(s)) { const n = d.data.length * 0.375 / voiceRate(d); c.got += n; this.got += n; this.flow(c); }
+    if (c.queue) { c.queue.push(s); if (s.inputTranscription || s.outputTranscription) c.lastText = now(); } else this.take(c, s);       // the connection before this one finishes its sentence first
   }
+  sounds(s) { return ((s.modelTurn && s.modelTurn.parts) || []).map(p => p.inlineData).filter(d => d && d.data); }
 
   take(c, s) {
     const a = s.inputTranscription, b = s.outputTranscription;
@@ -638,8 +767,25 @@ class Live {
       this.h.onHeard(c.or ? a.text : ' ' + a.text.trimStart(), a.languageCode || ''); c.or = true;
     }
     if (b && b.text) { c.lastText = now(); c.waiting = 0; c.heard = ''; this.h.onEnglish(c.en ? b.text : ' ' + b.text.trimStart()); c.en = true; }
-    for (const part of (s.modelTurn && s.modelTurn.parts) || []) if (part.inlineData && part.inlineData.data) this.h.onVoice(part.inlineData);
+    for (const d of this.sounds(s)) this.h.onVoice(d, c.pace);
   }
+
+  // Does Google keep up, that is, does the voice come back as fast as the sound goes out? Measured over the last six seconds.
+  flow(c) {
+    const t = now(), q = c.flow; if (q.length && t - q[q.length - 1][0] > 900) { q.length = 0; c.ratio = 1; }                 // a hiccup: measure anew
+    q.push([t, c.got, c.sent]); while (q.length > 2 && t - q[1][0] >= 6000) q.shift();
+    const [t0, got, sent] = q[0]; if (t - t0 >= 5000 && c.sent - sent > 3) { c.ratio = (c.got - got) / (c.sent - sent); c.speed = (c.got - got) / (t - t0) * 1000; c.steady = true; if (!c.told) { c.told = true; log(`live: the voice comes at ×${c.speed.toFixed(2)} of real time`); } }
+  }
+  keepsUp(c, silence) {
+    const t = now(), owes = c.sent - c.got; if (!c.steady || this.next || this.opening) return;
+    // Too fast for it: the pace would only build up a delay, so go on at normal pace, for now or for a few days.
+    if (c.pace === 1 || c.ratio > 1 - (1 - 1 / c.pace) / 2) c.slowAt = 0;
+    else if (t - (c.slowAt ||= t) > 1500) return this.slower(c, `the voice comes at ×${c.speed.toFixed(2)} of real time instead of ×${c.pace}`, Math.abs(c.speed - 1) < 0.06 ? 72 : 1);
+    // It has fallen behind little by little: a new connection goes on without the delay while the old one finishes what it has. If it is stuck, the new one gets that sound as well.
+    c.least = Math.min(c.least, owes); if (owes - c.least < 3 || silence > 3) c.owesAt = 0;
+    else if (t - (c.owesAt ||= t) > 2500) { c.owesAt = 0; const why = `Google fell ${(owes - c.least).toFixed(1)} s behind`, alive = t - c.flow[c.flow.length - 1][0] < 1500; if (c.pace > 1) this.slower(c, why, 1, alive); else this.renew(why, alive); }
+  }
+  slower(c, why, hours, planned = true) { slowUntil = Date.now() + hours * 3600e3; store.set('slow', slowUntil); log(`live: ${why}, so back to normal pace`); if (c && c === this.active) { this.renewed = -1e9; this.renew('normal pace', planned); } }
 
   ready(c) {
     clearTimeout(c.guard); c.ready = true; c.readyAt = now(); if (this.opening === c) this.opening = null;
@@ -651,22 +797,25 @@ class Live {
   // gets all the sound again that was never translated.
   swap(c) {
     const old = this.active; this.active = c; this.next = null; c.since = now();
-    if (old && c.planned) { c.queue = []; c.after = old; old.retired = true; this.raw(old, STREAM_END); }
+    if (old && c.planned) { c.queue = []; c.after = old; old.retired = true; c.grace = 3500 + clamp(old.steady ? old.sent - old.got - 1.5 : 0, 0, 5) * 1500; this.flush(old); }
     else {
       if (old) { this.rewind(); this.drop(old); }
       const first = this.recent.length ? this.recent[0].pos : this.end; let start = this.from - this.overlap;
       if (this.from < first) { start = this.h.pause(first); if (c.deaf) c.hole = [this.from, start]; else this.h.onLost(this.from, start); }      // away for longer than the sound is kept
       const again = this.recent.filter(x => x.pos + x.pcm.length > start);
       if (again.length > 5) log(`live: catching up on ${(again.length / 10).toFixed(1)} s of sound`);
-      for (const x of again) this.push(c, x.pcm);
+      for (const x of again) this.push(c, x.pcm, 1);
     }
     this.from = this.end; this.set('ready');
   }
   rewind() { this.from = this.h.since(); this.overlap = 0.7 * SR; }                      // a little overlap, so no first word is cut off
   release(old) { const c = this.active; if (!c || c.after !== old) return; const q = c.queue; c.queue = c.after = null; for (const s of q) this.take(c, s); }
 
+  flush(c) { if (c.slow) this.push(c, SILENCE); this.raw(c, STREAM_END); }                  // the last slices are still in the slowing-down step
   raw(c, text) { try { if (c.ws.readyState === 1) c.ws.send(text); } catch {} }
-  push(c, pcm) {
+  push(c, pcm, rate = c.pace) {
+    if (c.slow) { pcm = c.slow.run(pcm, rate); if (!pcm.length) return; }
+    c.sent += pcm.length / SR; this.sent += pcm.length / SR;
     this.raw(c, `{"realtimeInput":{"audio":{"mimeType":"audio/pcm;rate=16000","data":"${toBase64(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength))}"}}}`);
     c.lastSent = now();
   }
@@ -688,6 +837,7 @@ class Live {
       if (this.next) { this.next.planned = false; return this.swap(this.next); }
       if (kind === 'key' || kind === 'region') return this.fatal(kind, reason);
       if (now() - c.readyAt > 8000) this.fails = 0; else this.fails++;
+      if (c.pace > 1 && !this.only && (/too fast|real.?time/i.test(reason) || this.fails > 1)) this.slower(null, 'Google closed the connection', 1);
       return this.again(kind);
     }
     if (this.active) { if (this.active.leaving) this.timer = setTimeout(() => this.open('planned change-over', true), 2000); return; }
@@ -729,10 +879,11 @@ class Live {
 
   tick(speaking, silence) {
     const c = this.active, t = now(); if (!c || this.over) return;
-    if (c.after && (t - c.since > 3500 || t - Math.max(c.after.lastText, c.since) > 1700)) this.drop(c.after);
+    this.leave(c);
     if (this.next && (silence > 0.45 || t - this.next.readyAt > 5000)) return this.swap(this.next);
     if (t - (c.lastSent || c.readyAt) > 40000) this.push(c, SILENCE);                    // Google hangs up after two quiet minutes
     if (c.ws.bufferedAmount > 90000) { c.jam ||= t; if (t - c.jam > 4000) { c.jam = t; this.renew('upload is stuck'); } } else c.jam = 0;
+    if (!this.only) this.keepsUp(c, silence);
     if (c.waiting && c.heard.length > 12 && t - c.waiting > 8000) { c.waiting = t; this.renew('heard speech but got no translation'); }
     if (c.lastText > c.talkFrom) { c.talkFrom = c.lastText; c.talk = 0; this.patience = 6; }
     if (speaking) c.talk += 0.2;
@@ -743,13 +894,21 @@ class Live {
   drop(c) { c.retired = c.dropped = true; this.all.delete(c); try { c.ws.close(); } catch {} this.release(c); }
   kill() { this.dead = true; this.over = true; clearTimeout(this.timer); for (const c of [...this.all]) { clearTimeout(c.guard); this.drop(c); } this.active = this.opening = this.next = null; }
 
+  // Has a connection that gets no more sound said its last word? It has to answer all it got, and then stay silent for a while.
+  silent(c, since) {
+    const t = now(); if (c.steady && c.got < c.sent - 0.8 && t - c.flow[c.flow.length - 1][0] < 900) c.busyAt = t;
+    return t - Math.max(c.lastText, since, c.busyAt || 0) > 1700;
+  }
+
+  leave(c) { if (c.after && (now() - c.since > c.grace || this.silent(c.after, c.since))) this.drop(c.after); }      // the connection before this one is done
+
   // Stop: tell Google the sound has ended, then wait for the last words (they come one to three seconds later).
   async finish(max = 4500) {
     const c = this.active; this.over = true; clearTimeout(this.timer);
     if (c) {
+      this.flush(c); const t = now(); if (c.steady) max += clamp(c.sent - c.got - 1.5, 0, 4) * 1000;
+      while (!c.closed && now() - t < max && (c.after || !this.silent(c, t))) { await sleep(100); this.leave(c); }
       if (c.after) this.drop(c.after);
-      this.raw(c, STREAM_END); const t = now();
-      while (!c.closed && now() - t < max && now() - Math.max(c.lastText, t) < 1700) await sleep(100);
     }
     this.kill();
   }
@@ -1042,15 +1201,16 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)');
 const VOICE = String.raw`registerProcessor('voice', class extends AudioWorkletProcessor {
   // Plays speech that arrives in uneven pieces as one smooth stream, and stays close to the speaker: when it falls behind,
   // it first shortens pauses, then talks a little faster at the same pitch (WSOLA), and only as a last resort skips ahead.
+  // base: how much faster than real time the speech arrives and has to be played anyway. All times are seconds of listening.
   constructor() {
     super();
     const k = sampleRate / 48000; this.hop = Math.round(480 * k); this.len = 2 * this.hop; this.seek = Math.round(400 * k);
     this.x = new Float32Array(1 << 20); this.mask = this.x.length - 1; this.w = 0; this.r = 0; this.next = -1;
     this.win = new Float32Array(this.len); for (let i = 0; i < this.len; i++) this.win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / this.len);
     this.tail = new Float32Array(this.hop); this.out = new Float32Array(this.hop); this.at = this.hop;       // at = how much of out is used up
-    this.quiet = new Uint8Array(4096); this.sum = 0; this.loud = 0.05; this.on = false; this.speed = 1; this.ahead = 0.25; this.wait = 0; this.dry = 99; this.far = 0; this.low = new Float32Array(6); this.t = 0;
+    this.quiet = new Uint8Array(4096); this.sum = 0; this.loud = 0.05; this.on = false; this.base = this.speed = 1; this.ahead = 0.25; this.wait = 0; this.dry = 99; this.far = 0; this.low = new Float32Array(6); this.t = 0;
     this.stat = { played: 0, gaps: 0, skipped: 0, trimmed: 0, top: 1, most: 0, lag: 0, n: 0 };
-    this.port.onmessage = e => e.data === 'clear' ? this.clear() : e.data === 'stat' ? this.port.postMessage({ ...this.stat, left: this.on || this.w > this.r ? (this.w - this.r) / sampleRate + 0.01 : 0 }) : this.write(e.data);
+    this.port.onmessage = ({ data: d }) => d === 'clear' ? this.clear() : d === 'stat' ? this.port.postMessage({ ...this.stat, left: this.on || this.w > this.r ? (this.w - this.r) / sampleRate / this.base + 0.01 : 0 }) : typeof d === 'number' ? this.base = d : this.write(d);
   }
   clear() { this.r = this.w; this.next = -1; this.on = false; this.dry = 99; }
   write(d) {
@@ -1063,7 +1223,7 @@ const VOICE = String.raw`registerProcessor('voice', class extends AudioWorkletPr
 
   // One more 10 ms of output.
   step() {
-    const { x, mask, hop, len } = this; let left = (this.w - this.r) / sampleRate; const s = this.stat;
+    const { x, mask, hop, len, base } = this, sec = sampleRate * base, s = this.stat; let left = (this.w - this.r) / sec;
     if (!this.on) {
       this.out.fill(0);
       if (left <= 0.01) { this.dry++; return; }
@@ -1074,19 +1234,20 @@ const VOICE = String.raw`registerProcessor('voice', class extends AudioWorkletPr
     }
     this.far = left > 7 ? this.far + 1 : 0;
     if (this.far > 200 || left > 10) {                                                    // hopelessly behind: go on after a pause two to four seconds before the end
-      let to = this.w - 2 * sampleRate; for (let k = 0; k < 230; k++) if (this.quiet[(Math.floor(to / hop) - k) & 4095]) { to -= k * hop; break; }
-      s.skipped += (to - this.r) / sampleRate; this.r = to; this.next = -1; left = (this.w - this.r) / sampleRate;
+      let to = Math.floor(this.w - 2 * sec); for (let k = 0; k < 230 * base; k++) if (this.quiet[(Math.floor(to / hop) - k) & 4095]) { to -= k * hop; break; }
+      s.skipped += (to - this.r) / sec; this.r = to; this.next = -1; left = (this.w - this.r) / sec;
     }
     // How much is surely too much? What was still in hand at the leanest moment of the last six seconds (nothing until those are known), and anything beyond about two seconds.
     const bin = Math.floor(++this.t / 100) % 6; if (this.t % 100 === 0) { this.low[bin] = 9; this.ahead = Math.max(0.15, this.ahead - 0.002); } this.low[bin] = Math.min(this.low[bin], left);
     let spare = Math.max(Math.min(...this.low) - this.ahead, left - 1.75 - this.ahead);
-    if (spare > 0.08) { const n = this.still(this.r); if (n > 9) { const cut = Math.min((n - 7) * hop, Math.round(spare * 100) * hop); this.r += cut; this.next = -1; s.trimmed += cut / sampleRate; left -= cut / sampleRate; spare -= cut / sampleRate; for (let i = 0; i < 6; i++) this.low[i] -= cut / sampleRate; } }
+    if (spare > 0.08) { const n = this.still(this.r); if (n > 9 * base) { const cut = Math.min(Math.floor(n - 7 * base), Math.round(spare * 100 * base)) * hop, c = cut / sec; this.r += cut; this.next = -1; s.trimmed += c; left -= c; spare -= c; for (let i = 0; i < 6; i++) this.low[i] -= c; } }
     const want = 1 + Math.min(0.35, Math.max(0, (spare - 0.1) * 0.5)); this.speed += Math.max(-0.01, Math.min(0.01, want - this.speed));
     if (this.w - this.r < len + this.seek) {                                               // nearly dry: finish cleanly
       if (this.w - this.r < len) { for (let i = 0; i < hop; i++) this.out[i] = this.tail[i]; this.tail.fill(0); this.r = this.w; this.on = false; this.dry = 0; const f = Math.floor(this.w / hop); this.cut = !this.quiet[(f - 1) & 4095] && !this.quiet[(f - 2) & 4095]; s.played += hop / sampleRate; return; }
     }
     let at = Math.round(this.r);
-    if (this.next >= 0 && this.next !== at && at + this.seek + len < this.w) {              // the piece that continues the wave best, near the wanted place
+    if (this.next >= 0 && Math.abs(this.next - at) <= this.seek) at = this.next;             // close enough: simply go on
+    else if (this.next >= 0 && at + this.seek + len < this.w) {                             // the piece that continues the wave best, near the wanted place
       const lo = Math.max(at - this.seek, 0), hi = at + this.seek; let best = -Infinity, pick = at;
       const score = (p, step) => { let c = 0, e = 1e-9; for (let i = 0; i < hop; i += step) { const a = x[(this.next + i) & mask], b = x[(p + i) & mask]; c += a * b; e += b * b; } return c / Math.sqrt(e); };
       for (let p = lo; p <= hi; p += 6) { const v = score(p, 3); if (v > best) { best = v; pick = p; } }
@@ -1094,8 +1255,8 @@ const VOICE = String.raw`registerProcessor('voice', class extends AudioWorkletPr
       at = pick;
     }
     for (let i = 0; i < hop; i++) { this.out[i] = this.tail[i] + this.win[i] * x[(at + i) & mask]; this.tail[i] = this.win[i + hop] * x[(at + hop + i) & mask]; }
-    this.next = at + hop; this.r = Math.max(this.r, at - this.seek) + hop * this.speed; if (this.speed < 1.004) this.r = this.next;
-    s.played += hop / sampleRate; s.top = Math.max(s.top, this.speed); s.most = Math.max(s.most, left); s.lag += left; s.n++;
+    this.next = at + hop; this.r = Math.max(this.r, at - this.seek) + hop * this.speed * base; if (this.speed * base < 1.004) this.r = this.next;
+    s.played += hop / sampleRate; s.top = Math.max(s.top, this.speed * base); s.most = Math.max(s.most, left); s.lag += left; s.n++;
   }
   process(_, outputs) {
     const o = outputs[0][0]; if (!o) return true;
@@ -1110,7 +1271,7 @@ const VOICE = String.raw`registerProcessor('voice', class extends AudioWorkletPr
 let voiceUrl = '';
 
 class Voice {
-  constructor() { this.ctx = this.node = null; this.reset(); }
+  constructor() { this.ctx = this.node = this.out = null; this.hush = this.soft = false; this.reset(); }
   reset() { this.parts = 0; this.secs = 0; this.late = 0; this.at = 0; }
 
   // Shares the microphone's sound engine, so the phone runs only one.
@@ -1119,14 +1280,16 @@ class Voice {
     try {
       voiceUrl ||= URL.createObjectURL(new Blob([VOICE], { type: 'text/javascript' })); await ctx.audioWorklet.addModule(voiceUrl); if (this.ctx !== ctx) return;
       const n = new AudioWorkletNode(ctx, 'voice', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
-      n.port.onmessage = e => { if (this.asked) this.asked(e.data); }; n.connect(ctx.destination); this.node = n;
+      n.port.onmessage = e => { if (this.asked) this.asked(e.data); }; this.out = ctx.createGain(); this.out.gain.value = this.soft ? 0.08 : 1; n.connect(this.out); this.out.connect(ctx.destination); this.node = n; this.pace = 1;
     } catch (e) { log(`voice: not possible here (${e.name})`); }
   }
-  detach() { try { if (this.node) this.node.disconnect(); } catch {} this.ctx = this.node = this.rs = null; }
+  detach() { try { if (this.node) this.node.disconnect(); if (this.out) this.out.disconnect(); } catch {} this.ctx = this.node = this.out = this.rs = null; }
+  loudly() { this.soft = false; if (this.out) this.out.gain.linearRampToValueAtTime(1, this.ctx.currentTime + 0.1); }
 
-  play(part) {
-    if (!this.node) return;
-    const rate = +(/rate=(\d+)/.exec(part.mimeType || '') || [0, 24000])[1], bytes = fromBase64(part.data), n = bytes.length >> 1; if (!n) return;
+  // pace: how much faster than real time this voice arrives, and so has to be played
+  play(part, pace = 1) {
+    if (!this.node) return; if (pace !== this.pace) this.node.port.postMessage(this.pace = pace);
+    const rate = voiceRate(part), bytes = fromBase64(part.data), n = bytes.length >> 1; if (!n) return;
     const v = new DataView(bytes.buffer, bytes.byteOffset), x = new Float32Array(n); for (let i = 0; i < n; i++) x[i] = v.getInt16(2 * i, true) / 32768;
     if (!this.rs || this.rate !== rate) { this.rs = new Resampler(rate, this.ctx.sampleRate); this.rate = rate; }
     const y = this.rs.push(x).slice(), t = now(); this.node.port.postMessage(y, [y.buffer]);
@@ -1142,12 +1305,12 @@ class Voice {
 // ───────────────────────── the session: microphone → live translation → captions ─────────────────────────
 const cap = new Captions(), voice = new Voice();
 let ses = null, lastSound = null, wake = null;
-const speaks = () => cfg.speak === 'always' || (cfg.speak === 'on' && mic.headset);     // without headphones the voice would talk over the people
+const speaks = () => !voice.hush && (cfg.speak === 'always' || (cfg.speak === 'on' && mic.headset));     // without headphones the voice would talk over the people
 
 class Session {
   constructor(key) {
     cap.begin(); voice.reset(); this.over = new Promise(r => { this.finished = r; });
-    this.vad = new Vad(); this.gain = new Loudness(+store.get('gain.' + cfg.mic, 0)); this.rec = new Recent(); lastSound = this.rec;
+    this.vad = new Vad(); this.gain = new Loudness(); this.kind = ''; this.rec = new Recent(); lastSound = this.rec;
     this.acc = new Float32Array(SR / 10); this.n = 0; this.count = 0; this.loud = []; this.paused = false; this.stream = [];
     this.block = null; this.blocks = []; this.shutAt = 0; this.lost = []; this.texts = []; this.quiet = 0; this.pausing = 10000; this.level = { voice: [0, 0], quiet: [0, 0] };
     this.live = new Live(key, {
@@ -1157,7 +1320,7 @@ class Session {
       onLost: (a, b) => this.lost.push([a, b]),
       onHeard: (t, l) => { this.trace(l || 'o', t); cap.heard(t, l); status(); },
       onEnglish: t => { this.trace('EN', t); cap.english(t); },
-      onVoice: p => { if (speaks()) voice.play(p); },
+      onVoice: (p, pace) => { if (speaks()) voice.play(p, pace); },
       onFatal: (kind, msg) => { status(); fatal(kind, msg); },
     });
     this.backup = new Backup(key, {
@@ -1173,6 +1336,7 @@ class Session {
   trace(who, text) { this.texts.push(now()); if (this.texts.length > 400) this.texts.shift(); this.stream.push(`${(now() / 1000).toFixed(1)} ${who.slice(0, 2)}‹${text}›`); if (this.stream.length > 600) this.stream.shift(); }
 
   samples(x) {
+    if (this.kind !== mic.kind) { const sent = this.gain.sent; this.kind = mic.kind; this.gain = new Loudness(+store.get('gain.' + this.kind, 0)); this.gain.sent = sent; }      // every microphone has its own loudness, known from last time
     for (let i = 0; i < x.length;) {
       const k = Math.min(x.length - i, 320 - this.n % 320); this.acc.set(x.subarray(i, i + k), this.n); this.n += k; i += k;
       if (this.n % 320 === 0) this.frame(this.acc.subarray(this.n - 320, this.n));
@@ -1233,12 +1397,12 @@ class Session {
     if (owed) this.rescue(true);
     for (const t = now(); this.backup.left() && now() - t < 9000;) await sleep(100);
     this.backup.over = true; clearInterval(this.timer); cap.settle(true); this.finished();
-    if (this.level.voice[1] > 150) store.set('gain.' + cfg.mic, this.gain.g.toFixed(1));       // the next start begins with this loudness
+    if (this.level.voice[1] > 150) store.set('gain.' + this.kind, this.gain.g.toFixed(1));       // the next start begins with this loudness
     for (const l of this.report()) log(l);
   }
   report() {
     const db = m => m[1] ? `${(m[0] / m[1]).toFixed(0)} dB` : '-';
-    return [`sound: voices ${db(this.level.voice)}, background ${db(this.level.quiet)}, sent at ${this.gain.sentDb().toFixed(0)} dB (×${this.gain.g.toFixed(0)}), speech ${Math.round(this.level.voice[1] / 50)} of ${Math.round(this.count / SR)} s`, `stream: ${this.stream.join(' ')}`];
+    return [`sound: voices ${db(this.level.voice)}, background ${db(this.level.quiet)}, sent at ${this.gain.sentDb().toFixed(0)} dB (×${this.gain.g.toFixed(0)}), speech ${Math.round(this.level.voice[1] / 50)} of ${Math.round(this.count / SR)} s`, `pace: sent ${this.live.sent.toFixed(1)} s of sound, got ${this.live.got.toFixed(1)} s of voice`, `stream: ${this.stream.join(' ')}`];
   }
 }
 
@@ -1275,7 +1439,8 @@ function screen() {
   $('goText').textContent = { idle: 'Start listening', starting: 'Starting…', on: 'Stop', ending: 'Finishing…' }[phase];
   $('go').classList.toggle('on', phase === 'on' || phase === 'ending');
   $('go').disabled = !cfg.key || phase === 'starting' || phase === 'ending' || testing;
-  $('mostly').hidden = !cfg.key || phase !== 'idle'; $('mainWord').hidden = cfg.main === 'auto'; $('mainName').textContent = cfg.main === 'auto' ? 'Any language' : langName(cfg.main);
+  const way = phase !== 'on' ? '' : voice.hush ? 'loud' : cfg.speak === 'on' && mic.headset && mic.kind === 'headset' && cfg.mic === 'phone' ? 'mic' : '';
+  $('route').hidden = !way; $('route').firstChild.textContent = way === 'loud' ? 'Voice muted, it came out of the iPhone' : 'Your AirPods are listening, not the iPhone'; $('route').onclick = () => showHow(way);
   status();
 }
 
@@ -1294,17 +1459,32 @@ function fatal(kind, message) {
 }
 
 const mic = new Mic({
-  onEngine: ctx => voice.attach(ctx),
+  onEngine: ctx => { voice.hush = false; voice.soft = !!store.get('loud', '') && cfg.speak === 'on'; echo.reset(); heardAs = ''; clean = 0; return voice.attach(ctx); },
+  onOpen: tap => { if (tap && voice.out) voice.out.connect(tap, 0, 1); screen(); },
   onSamples: x => ses && ses.samples(x),
+  onBoth: (x, own, rate) => { if (phase === 'on' && voice.node) route(echo.push(x, own, rate)); },
   onPaused: p => { if (ses && ses.paused !== p) { ses.paused = p; log(p ? 'mic: paused' : 'mic: running'); status(); } },
   onLost: e => { note = e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in iPhone Settings, Apps, Safari' : 'The microphone stopped. Tap Start again'; stop(true); },
 });
+
+// The voice belongs in the headphones. When the microphone hears it, the iPhone is playing it out loud instead: mute it at
+// once and say why. The next start then begins very quietly, until it is clear that the headphones are in use again.
+const echo = new Echo(); let heardAs = '', clean = 0;
+function route(r) {
+  if (!r || mic.echo) return;
+  const known = voice.soft && +store.get('loud', 0), again = known && r.score > 8 && Math.abs(r.delay - known) < 30, loud = again || (r.score > 14 && r.share > 0.15), as = loud ? 'loud' : r.score < 12 && r.share < 0.1 ? 'fine' : ''; clean = as === 'fine' ? clean + 1 : 0; echo.pause = clean > 5 ? 4000 : 1000; const tell = `(likeness ${r.score.toFixed(0)}, ${r.delay.toFixed(0)} ms later, ${Math.round(r.share * 100)} % of the sound)`;
+  if (as && as !== heardAs) { heardAs = as; log(loud ? `voice: comes out of the iPhone, the microphone hears it ${tell}` : `voice: not heard by the microphone ${tell}`); }
+  if (clean > 1 && voice.soft) { store.set('loud', ''); voice.loudly(); }
+  if (!loud || voice.hush) return;
+  if (cfg.speak === 'always') { if (!mic.loud) { mic.loud = true; mic.again('the voice plays out loud'); } return; }      // wanted, but then its echo has to be removed
+  voice.hush = true; voice.clear(); store.set('loud', Math.round(r.delay)); log('voice: muted'); screen();
+}
 
 async function keepAwake() { try { if (!wake || wake.released) wake = await navigator.wakeLock.request('screen'); } catch {} }
 
 async function start() {
   if (phase !== 'idle' || !cfg.key || testing) return;
-  note = null; phase = 'starting'; cap.stick = true; cap.aim = null; screen(); keepAwake();
+  note = null; mic.loud = false; phase = 'starting'; cap.stick = true; cap.aim = null; screen(); keepAwake();
   log(`start v${VERSION}, names ${nameList().length}, voice ${cfg.speak}`);
   const mine = ses = new Session(cfg.key);                                            // connects while the microphone opens
   try { await mic.open(); }
@@ -1344,8 +1524,9 @@ new ResizeObserver(() => cap.measure()).observe($('view'));
 let flashing = 0;
 function flash(text) { $('status').textContent = text; clearTimeout(flashing); flashing = setTimeout(() => { flashing = 0; status(); }, 1800); }
 $('voiceBtn').onclick = () => {
+  if (phase === 'on' && voice.hush) return showHow('loud');
   const audible = phase === 'on' ? speaks() : cfg.speak !== 'off'; cfg.speak = audible ? 'off' : phase === 'on' && !mic.headset ? 'always' : 'on'; store.set('speak', cfg.speak);
-  if (audible) voice.clear(); if (phase === 'on' && mic.echo !== (!mic.headset && cfg.speak === 'always')) mic.reopen('voice switched');
+  if (audible) voice.clear(); if (phase === 'on') mic.again('voice switched');
   screen(); flash(audible ? 'Voice off' : cfg.speak === 'always' ? 'Voice on, from the iPhone’s speaker' : 'Voice on, in your headphones');
 };
 
@@ -1365,13 +1546,23 @@ if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) { let d; 
 window.addEventListener('error', e => log(`error: ${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`));
 window.addEventListener('unhandledrejection', e => log(`error: ${(e.reason && e.reason.message) || e.reason}`));
 
+// ───────────────────────── help with the microphone ─────────────────────────
+function showHow(way) {
+  $('howTitle').textContent = way === 'loud' ? 'The voice came out of the iPhone' : 'Let the iPhone listen'; $('howMic').hidden = way === 'loud'; $('howLoud').hidden = way !== 'loud';
+  $('howApp').textContent = `${matchMedia('(display-mode: standalone)').matches ? 'Translate' : /CriOS/.test(navigator.userAgent) ? 'Chrome' : 'Safari'} Controls`; $('settings').close(); $('how').showModal();
+}
+$('howDone').onclick = () => $('how').close();
+$('how').addEventListener('click', e => { if (e.target === $('how')) $('how').close(); });
+$('micHelp').onclick = () => showHow('mic');
+$('howPods').onclick = () => { $('how').close(); cfg.mic = 'headset'; store.set('mic3', cfg.mic); store.set('loud', ''); mic.again('AirPods wanted'); };
+$('howAloud').onclick = () => { $('how').close(); cfg.speak = 'always'; store.set('speak', cfg.speak); store.set('loud', ''); mic.loud = true; mic.again('voice out loud wanted'); };
+
 // ───────────────────────── settings ─────────────────────────
-for (const id of ['main1', 'main2']) {
+for (const id of ['main2']) {
   const add = (code, to) => { const o = document.createElement('option'); o.value = code; o.textContent = code === 'auto' ? 'Any language' : plainName(code); to.append(o); }, often = document.createElement('optgroup'), rest = document.createElement('optgroup');
-  often.label = 'Often used'; rest.label = 'All'; for (const c of ['de', 'hr', 'ko', 'auto']) add(c, often); for (const c of [...LANGUAGES].sort((a, b) => plainName(a).localeCompare(plainName(b)))) if (!['de', 'hr', 'ko'].includes(c)) add(c, rest);
+  often.label = 'Often used'; rest.label = 'All'; for (const c of ['auto', 'de', 'hr', 'ko']) add(c, often); for (const c of [...LANGUAGES].sort((a, b) => plainName(a).localeCompare(plainName(b)))) if (!['de', 'hr', 'ko'].includes(c)) add(c, rest);
   $(id).append(often, rest); $(id).value = cfg.main;
 }
-$('main1').onchange = () => { cfg.main = $('main1').value; store.set('main', cfg.main); profileAt = 0; screen(); };
 function openSettings() {
   $('key2').value = cfg.key; $('topic').value = cfg.topic; $('names').value = cfg.names;
   $('main2').value = cfg.main; $('speak').value = cfg.speak; $('voice').value = cfg.voice; $('mic').value = cfg.mic; $('size').value = cfg.size; $('orig').value = cfg.orig;
@@ -1385,10 +1576,10 @@ $('settings').addEventListener('close', () => {
   const next = { main: $('main2').value, topic: $('topic').value.trim(), names: $('names').value.trim(), speak: $('speak').value, voice: $('voice').value, mic: $('mic').value, size: $('size').value, orig: $('orig').value };
   const changed = k => next[k] !== cfg[k], reconnect = ['main', 'topic', 'names', 'voice'].some(changed), remic = changed('mic') || changed('speak');
   Object.assign(cfg, next);
-  $('main1').value = cfg.main; store.set('main', cfg.main); store.set('topic', cfg.topic); store.set('names', cfg.names); store.set('speak', cfg.speak); store.set('voice3', cfg.voice); store.set('size', cfg.size); store.set('orig', cfg.orig); store.set('mic3', cfg.mic);
+  store.set('main', cfg.main); store.set('topic', cfg.topic); store.set('names', cfg.names); store.set('speak', cfg.speak); store.set('voice3', cfg.voice); store.set('size', cfg.size); store.set('orig', cfg.orig); store.set('mic3', cfg.mic);
   if (!speaks()) voice.clear();
   if (reconnect) { profileAt = 0; if (ses && phase === 'on') { ses.live.renewed = -1e9; ses.live.renew('settings changed', true); } }
-  if (remic && ses && phase === 'on') mic.reopen('settings changed');
+  if (remic && ses && phase === 'on') mic.again('settings changed');
   const typed = $('key2').value.trim(); if (typed !== cfg.key) saveKey(typed, $('say2')).then(ok => { if (!ok && typed) { openSettings(); $('key2').value = typed; } });
   screen(); cap.measure();
 });
@@ -1436,11 +1627,16 @@ let testing = false, halt = false;
 // One recording through one connection, at the speed of a person talking.
 // only: settings to use instead of the usual ones.
 async function listen(pcm, only = null, onVoice = () => {}) {
-  const got = { heard: '', english: '', first: 0, last: 0, wrong: '', stream: [] }, born = now(); let pos = 0, t = 0, awake = now();
+  const got = { heard: '', english: '', first: 0, last: 0, wrong: '', stream: [], text: [], talk: [], sent: 0, voiced: 0 }, born = now(); let pos = 0, t = 0, awake = now();
   const note = (who, text) => got.stream.push(`${((now() - t) / 1000).toFixed(1)} ${who}‹${text}›`);
   const live = new Live(cfg.key, {
-    onState() {}, since: () => pos, pause: a => a, onLost() {}, onVoice,
-    onHeard: (x, l) => { note(l.slice(0, 2) || 'o', x); if (!isEnglish(x, l)) got.heard = join(got.heard, latin(x)); got.last = now(); }, onEnglish: x => { note('EN', x); got.first ||= now(); got.last = now(); got.english = join(got.english, tidy(x)); },
+    onState() {}, since: () => pos, pause: a => a, onLost() {},
+    onVoice: (p, pace) => {                                                             // how much was said in this piece, leaving out silence
+      const b = fromBase64(p.data), v = new DataView(b.buffer, b.byteOffset), n = b.length >> 1, r = voiceRate(p), k = r / 50; let said = 0;
+      for (let i = 0; i + k <= n; i += k) { let e = 0; for (let j = 0; j < k; j += 3) e += v.getInt16(2 * (i + j), true) ** 2; if (e * 3 / k > 9e4) said += 0.02; }
+      if (said && t) got.talk.push([(now() - t) / 1000 + n / r / pace / 2, said]); onVoice(p, pace);
+    },
+    onHeard: (x, l) => { note(l.slice(0, 2) || 'o', x); if (!isEnglish(x, l)) got.heard = join(got.heard, latin(x)); got.last = now(); }, onEnglish: x => { note('EN', x); got.text.push([(now() - t) / 1000, letters(x)]); got.first ||= now(); got.last = now(); got.english = join(got.english, tidy(x)); },
     onFatal: (k, m) => { got.wrong = WHY[k] || m; },
   }, only);
   const say = x => { live.send(x, pos); pos += x.length; }, asleep = () => { const gone = now() - awake > 3000; awake = now(); if (gone) got.wrong = 'asleep'; return gone; };
@@ -1451,12 +1647,17 @@ async function listen(pcm, only = null, onVoice = () => {}) {
     await sleep(40); asleep();
   }
   for (const end = got.last = now(); now() - end < 9000 && !got.wrong && !halt && now() - got.last < 3200;) { say(SILENCE); await sleep(100); asleep(); }
-  live.kill(); got.first = got.first ? (got.first - t) / 1000 : 0; return got;
+  got.sent = live.sent; got.back = live.got; live.kill(); got.first = got.first ? (got.first - t) / 1000 : 0; return got;
+}
+// How many seconds after it was said does something come back, on average?
+function behind(T, parts) {
+  const n = parts.reduce((a, p) => a + p[1], 0), w = T.ref.map(letters), all = w.reduce((a, b) => a + b, 0); if (!n) return 0;
+  return parts.reduce((a, p) => a + p[0] * p[1], 0) / n - w.reduce((a, x, i) => a + x * (T.starts[i] + T.ends[i]) / 2, 0) / all;
 }
 
-// Does it help to tell Google what to expect? The same recordings with three settings, six connections at a time.
-const CLIPS = { de1: 'German', de2: 'German 2', ko: 'Korean', mix: 'Others' };
-const COLUMNS = [{ name: 'Now' }, { name: 'As in 1.2', only: [{ model: FAST, voice: 'Kore', tell: 'The people speak German, Croatian or Korean.', codes: ['de-DE', 'hr-HR', 'ko-KR', 'en-US'] }] }, { name: 'Untold', only: [{ model: FAST, voice: 'Kore' }] }];
+// How fast can Google work without hearing less? The same recordings at three speeds, six connections at a time.
+const CLIPS = { fast: 'Rapid German', de1: 'German', ko: 'Korean', mix: 'Others' };
+const COLUMNS = [['Normal', 1], ['Faster', 1.3], ['Fastest', 1.5]].map(([name, pace]) => ({ name, pace, only: [{ model: FAST, voice: 'Kore', pace }] }));
 
 // Share of words (Korean: letters) that were heard right, and how many sentences had their first word right.
 function compare(texts, heard, lang) {
@@ -1473,11 +1674,11 @@ async function runTest() {
   if (phase !== 'idle' || !cfg.key) return;
   testing = true; halt = false; $('tryVoice').disabled = true; screen(); keepAwake(); log(`accuracy test v${VERSION}`);
   const box = $('results'), el = (tag, text, to) => { const e = document.createElement(tag); if (text) e.textContent = text; if (to) to.append(e); return e; }; box.textContent = '';
-  const card = el('div', '', box); card.className = 'res'; const state = el('b', 'Loading the recordings…', card), table = el('table', '', card), note = el('div', '', card), score = {}, t0 = now(); let all = 96;
+  const card = el('div', '', box); card.className = 'res'; const state = el('b', 'Loading the recordings…', card), table = el('table', '', card), note = el('div', '', card), score = {}, t0 = now(); let all = 94;
   const clock = setInterval(() => { $('test').textContent = halt ? 'Stopping…' : `Stop (${Math.max(1, Math.round((all - (now() - t0) / 1000) / 10) * 10)} s left)`; }, 500);
   const show = () => {
     table.textContent = ''; const head = el('tr', '', table); el('th', '', head); for (const c of COLUMNS) el('th', c.name, head);
-    for (const l in CLIPS) { const row = el('tr', '', table); el('td', CLIPS[l], row); for (const c of COLUMNS) { const x = score[c.name + l]; el('td', !x ? '…' : x.wrong ? '–' : `${x.heard.toFixed(0)} % · ${x.english.toFixed(0)}`, row); } }
+    for (const l in CLIPS) { const row = el('tr', '', table); el('td', CLIPS[l], row); for (const c of COLUMNS) { const x = score[c.name + l]; const td = el('td', !x ? '…' : x.wrong ? '–' : `${x.heard.toFixed(0)} %`, row); if (x && !x.wrong) el('small', `${x.behind.toFixed(1)} s behind`, td); } }
   };
   let wrong = '';
   try {
@@ -1487,8 +1688,8 @@ async function runTest() {
     const one = async ([c, l]) => {
       const g = await listen(sound[l], c.only), T = texts[l]; if (halt) return;
       if (!g.english && !g.wrong) g.wrong = 'nothing came back';
-      const r = compare(T.text, g.heard, l); score[c.name + l] = g.wrong ? { wrong: g.wrong } : { ...r, english: chrf(g.english, T.ref.join(' ')) }; show();
-      log(`test ${c.name}, ${l}: ${g.wrong || `heard ${r.heard.toFixed(0)} %, first words ${r.starts} of ${T.text.length}, translation ${score[c.name + l].english.toFixed(0)}, first English after ${(g.first - T.starts[0]).toFixed(1)} s`}\n   heard: ${g.heard.trim()}\n   English: ${g.english.trim()}\n   stream: ${g.stream.join(' ')}`);
+      const r = compare(T.text, g.heard, l), text = behind(T, g.text), talk = behind(T, g.talk); score[c.name + l] = g.wrong ? { wrong: g.wrong } : { ...r, english: chrf(g.english, T.ref.join(' ')), behind: g.talk.length ? talk : text, kept: g.back / g.sent }; show();
+      log(`test ${c.name} (×${c.pace}), ${l}: ${g.wrong || `heard ${r.heard.toFixed(0)} %, first words ${r.starts} of ${T.text.length}, translation ${score[c.name + l].english.toFixed(0)}, first English after ${(g.first - T.starts[0]).toFixed(1)} s, on average text ${text.toFixed(2)} s and voice ${talk.toFixed(2)} s behind, sent ${g.sent.toFixed(1)} s, voice ${g.back.toFixed(1)} s`}\n   heard: ${g.heard.trim()}\n   English: ${g.english.trim()}\n   stream: ${g.stream.join(' ')}`);
     };
     const jobs = Object.keys(CLIPS).flatMap(l => COLUMNS.map(c => [c, l])), parts = [jobs.slice(0, 6), jobs.slice(6)];
     for (let i = 0; i < parts.length && !halt; i++) for (let again = 0; again < 4 && !halt; again++) {
@@ -1499,10 +1700,13 @@ async function runTest() {
       const bad = mine().find(x => x.wrong); if (bad) wrong = bad.wrong; if (bad && mine().every(x => x.wrong)) i = parts.length; break;
     }
   } catch (e) { wrong = e.message; log(`test stopped: ${e.message}`); }
-  const good = c => Object.keys(CLIPS).map(l => score[c.name + l]).filter(x => x && !x.wrong), every = good(COLUMNS[0]);
-  state.textContent = !every.length ? 'The test stopped' : halt ? 'Stopped' : `Heard ${(every.reduce((n, x) => n + x.heard, 0) / every.length).toFixed(0)} % right`;
+  // The fastest speed that hears and translates as well as the normal one, keeps up and really is quicker.
+  const good = c => Object.keys(CLIPS).map(l => score[c.name + l]).filter(x => x && !x.wrong), every = good(COLUMNS[0]), mean = (c, k) => good(c).reduce((n, x) => n + x[k], 0) / good(c).length, full = !halt && COLUMNS.every(c => good(c).length === Object.keys(CLIPS).length);
+  let best = COLUMNS[0]; if (full) for (const c of COLUMNS.slice(1)) if (mean(c, 'heard') > mean(COLUMNS[0], 'heard') - 2 && mean(c, 'english') > mean(COLUMNS[0], 'english') - 2 && mean(c, 'kept') > 0.93 && mean(c, 'behind') < mean(best, 'behind') - 0.1) best = c;
+  if (full) { cfg.pace = best.pace; store.set('pace', best.pace); slowUntil = 0; store.set('slow', 0); log(`test: the app now uses ×${best.pace}`); }
+  state.textContent = !every.length ? 'The test stopped' : halt ? 'Stopped' : `Heard ${mean(best, 'heard').toFixed(0)} % right`;
   if (!every.length) table.textContent = '';
-  note.textContent = !every.length ? wrong : 'Words heard correctly · translation score out of 100. “Now” is how the app works. The other two are for comparison: how version 1.2 did it, and without telling Google which languages to expect.' + (halt ? '' : ' Copy the log below and send it to Claude.');
+  note.textContent = !every.length ? wrong : 'Words heard correctly, and how far the English voice is behind the speaker.' + (halt ? '' : `${full ? ` The app now uses “${best.name}”, the quickest one that loses nothing.` : ''} Copy the log below and send it to Claude.`);
   clearInterval(clock); testing = halt = false; $('test').textContent = 'Start the accuracy test'; $('tryVoice').disabled = false; try { if (wake) wake.release(); } catch {} wake = null; screen();
 }
 $('test').onclick = runTest;
@@ -1512,7 +1716,7 @@ $('tryVoice').onclick = async () => {
   const ctx = newContext(0), out = $('sayVoice'), pick = $('voice').value; ctx.resume().catch(() => {});                 // has to start with the tap
   testing = true; halt = false; $('tryVoice').disabled = $('test').disabled = true; screen(); out.className = 'say'; out.textContent = 'Translating a German recording…'; cfg.voice = pick; store.set('voice3', pick); profileAt = 0;
   try {
-    voice.reset(); await voice.attach(ctx); const file = await fetch(`check/de.wav?v=${VERSION}`), g = await listen(new Int16Array((await file.arrayBuffer()).slice(44)), null, p => voice.play(p));
+    voice.reset(); await voice.attach(ctx); const file = await fetch(`check/de.wav?v=${VERSION}`), g = await listen(new Int16Array((await file.arrayBuffer()).slice(44)), null, (p, pace) => voice.play(p, pace));
     await voice.drain(9000); await voice.report(); const used = g.voice || 'same';
     out.textContent = g.wrong || (used === pick ? 'That was it. Pick another one to compare.' : `Google doesn’t offer ${pick} here, so that was ${used === 'same' ? 'a voice like the speaker’s' : used}.`); out.className = 'say' + (g.wrong ? ' bad' : '');
   } catch (e) { out.textContent = `That didn’t work (${e.message}).`; out.className = 'say bad'; }

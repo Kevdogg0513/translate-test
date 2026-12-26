@@ -21,28 +21,50 @@
    "He was subsequently relocated to Addenbrooke's Hospital in Cambridge.",
    "These couples may choose to make an adoption plan for their baby.",
    "However, that is not true. Although there is something written on the back of the document, it is not a treasure map."
+  ],
+  "ends": [
+   5.36,
+   11.38,
+   19.32,
+   29.44,
+   38.14
   ]
  },
- "de2": {
-  "seconds": 43.8,
+ "fast": {
+  "seconds": 36.1,
   "starts": [
-   0.9,
-   8.44,
-   20.14,
-   27.94,
-   36.92
+   0.87,
+   5.08,
+   10.2,
+   15.58,
+   20.56,
+   26.48,
+   31.02
+  ],
+  "ends": [
+   4.65,
+   9.77,
+   15.15,
+   20.13,
+   26.05,
+   30.59,
+   35.38
   ],
   "text": [
    "Giancarlo Fisichella verlor die Kontrolle über sein Auto und musste das Rennen schon kurz nach dem Start beenden.",
+   "Die Höhle befindet sich auf der Spitze eines der Berge nördlich von Mekka und ist vom Rest der Welt völlig isoliert.",
    "Die meisten modernen Forschungsteleskope sind gewaltige Einrichtungen in entlegenen Gebieten mit günstigen atmosphärischen Bedingungen.",
-   "Jeder nimmt an der Gesellschaft teil und benutzt Transportsysteme. Fast jeder beklagt sich über die Transportsysteme.x",
+   "Jeder nimmt an der Gesellschaft teil und benutzt Transportsysteme. Fast jeder beklagt sich über die Transportsysteme.",
+   "Am 15. August 1940 fielen die Alliierten in Südfrankreich ein; die Invasion wurde „Operation Dragoon“ genannt.",
    "Deshalb rauchen die Darsteller auf der Bühne Cannabisjoints und das Theater selbst ermutigt das Publikum zum Mitmachen.",
    "Dieses Sediment war nötig, um Sandbänke und Strände zu bilden, die als Lebensräume für Wildtiere dienten."
   ],
   "ref": [
    "Giancarlo Fisichella lost control of his car and ended the race very soon after the start.",
+   "Resting on the top of one of the mountains north of Mecca, the cave is completely isolated from the rest of the world.",
    "Most modern research telescopes are enormous facilities in remote areas with favorable atmospheric conditions.",
    "Everyone participates in society and uses transportation systems. Almost everyone complains about transportation systems.",
+   "On 15 August 1940, the Allies invaded southern France, the invasion was called \"Operation Dragoon\".",
    "As a result, the performers smoke cannabis joints on stage, and the theatre itself is encouraging the audience to join in.",
    "This sediment was necessary for creating sandbars and beaches, which served as wildlife habitats."
   ]
@@ -69,6 +91,13 @@
    "Soon after the outbreak of hostilities, Britain initiated a naval blockade of Germany.",
    "Today, the only insects that cannot fold back their wings are dragon flies and mayflies.",
    "Still, take advice from authorities, obey all signs, and pay close attention to safety warnings."
+  ],
+  "ends": [
+   4.18,
+   15.3,
+   24.6,
+   29.9,
+   39.94
   ]
  },
  "mix": {
@@ -93,6 +122,13 @@
    "Inland waterways can be a good theme to base a holiday around.",
    "The first cases of the disease this season were reported in late July.",
    "It's worth half an hour to stroll about the intriguing village."
+  ],
+  "ends": [
+   4.84,
+   11.34,
+   17.88,
+   23.7,
+   29.84
   ]
  }
 }

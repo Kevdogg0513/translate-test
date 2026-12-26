@@ -1,3 +1,4 @@
 The recordings in this folder come from FLEURS (https://huggingface.co/datasets/google/fleurs) by Google,
 licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). They were trimmed, brought to the same volume and
-joined with pauses; room echo and the voices of other FLEURS speakers were mixed in as background.
+joined with pauses; room echo and the voices of other FLEURS speakers were mixed in as background. test-fast.mp3 was
+also made 1.4 times as fast.
