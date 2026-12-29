@@ -46,7 +46,7 @@ final class Sound: @unchecked Sendable {
             AVAudioApplication.requestRecordPermission { allowed in
                 self.queue.async {
                     guard self.recording else { return }
-                    if allowed { self.start("opened") } else { self.recording = false; self.tell("error", ["name": "NotAllowedError", "message": "the microphone is not allowed"]) }
+                    if allowed { self.start("opened") } else { self.recording = false; self.stop(); self.tell("error", ["name": "NotAllowedError", "message": "the microphone is not allowed"]) }
                 }
             }
         }

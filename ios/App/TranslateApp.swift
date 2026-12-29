@@ -22,6 +22,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
     static let home = URL(string: "https://kevdogg0513.github.io/translate-test/")!
     let view: WKWebView
     private let sound = Sound()
+    private let loading = UILabel()
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -43,11 +44,30 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.scrollView.bounces = false
         view.isInspectable = true
+        loading.text = "Loading…"
+        loading.font = .systemFont(ofSize: 19)
+        loading.textColor = .gray
+        loading.textAlignment = .center
+        loading.frame = view.bounds
+        loading.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(loading)
         sound.tell = { [weak self] kind, value in self?.tell(kind, value) }
         load()
     }
 
-    func load() { view.load(URLRequest(url: Self.home, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 20)) }
+    func load() {
+        var url = Self.home
+        #if targetEnvironment(simulator)
+        if let other = ProcessInfo.processInfo.environment["TEST_HOME"], let there = URL(string: other) { url = there }
+        #endif
+        view.load(URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 8))
+    }
+
+    /// The website can't be reached, or a hotel's sign-in page is in the way: the copy inside the app does the same.
+    private func loadCopy() {
+        guard let file = Bundle.main.url(forResource: "page", withExtension: "html"), let html = try? String(contentsOf: file, encoding: .utf8) else { return }
+        view.loadHTMLString(html, baseURL: Self.home)
+    }
 
     /// App → page.
     nonisolated private func tell(_ kind: String, _ value: Any) {
@@ -66,6 +86,10 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         case "close": sound.close()
         #if targetEnvironment(simulator)
         case "print": print("PAGE", m["text"] ?? "")
+        case "interrupt":                                                           // like a phone call of two seconds
+            for (after, type) in [(0.0, AVAudioSession.InterruptionType.began), (2.0, .ended)] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + after) { NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: [AVAudioSessionInterruptionTypeKey: type.rawValue]) }
+            }
         #endif
         default: break
         }
@@ -81,13 +105,15 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         if let url = action.request.url { UIApplication.shared.open(url) }
         return nil
     }
+    func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) { loading.isHidden = true }
     func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code == NSURLErrorCancelled { return }
-        let page = """
-        <meta name=viewport content="width=device-width"><body style="background:#000;color:#cbd3dc;font:19px -apple-system;padding:40vh 24px 0">
-        No internet connection.<br><br><a style="color:#4cc2ff" href="\(Self.home.absoluteString)">Try again</a>
-        """
-        view.loadHTMLString(page, baseURL: nil)
+        let code = (error as NSError).code
+        if code != NSURLErrorCancelled && code != 102 { loadCopy() }                 // 102: stopped below, or opened in Safari
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        guard response.isForMainFrame, let answer = response.response as? HTTPURLResponse, answer.statusCode >= 400 else { return .allow }
+        loadCopy()
+        return .cancel
     }
     func webViewWebContentProcessDidTerminate(_ view: WKWebView) { sound.close(); load() }
 }
