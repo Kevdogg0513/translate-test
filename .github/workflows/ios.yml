@@ -11,20 +11,39 @@ jobs:
   build:
     strategy: { fail-fast: false, matrix: { machine: [macos-15, macos-26] } }
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 30
+    timeout-minutes: 40
+    env: { GH_TOKEN: "${{ github.token }}", M: "${{ matrix.machine }}" }
     steps:
       - uses: actions/checkout@v4
       - name: Tools
         run: |
-          sw_vers | head -2; xcodebuild -version; xcodebuild -showsdks | grep -i "iphoneos\|iphonesim"
-          brew list xcodegen >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q xcodegen
+          mkdir -p ios/out
+          (sw_vers | head -2; xcodebuild -version; xcodebuild -showsdks | grep -i "iphoneos\|iphonesim") | tee ios/out/info-$M.txt
+          which xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q xcodegen
           cd ios && xcodegen generate
+          gh release view app >/dev/null 2>&1 || gh release create app --prerelease --target native --title "iPhone app" --notes "Built from the branch native. Translate.ipa is the app, the text files are the build and test logs."
       - name: Build for the iPhone
         run: |
           cd ios
-          xcodebuild -project Translate.xcodeproj -scheme Translate -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | grep -E "error|warning: |BUILD|fatal" || true
-          test -d build/Build/Products/Release-iphoneos/Translate.app
-          rm -rf out && mkdir -p out/Payload && cp -R build/Build/Products/Release-iphoneos/Translate.app out/Payload/
-          cd out && zip -qry Translate.ipa Payload && ls -la && plutil -p Payload/Translate.app/Info.plist | head -60 && lipo -info Payload/Translate.app/Translate
-      - uses: actions/upload-artifact@v4
-        with: { name: "Translate-${{ matrix.machine }}", path: ios/out/Translate.ipa }
+          xcodebuild -project Translate.xcodeproj -scheme Translate -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > full.txt 2>&1; code=$?
+          grep -E "error:|warning:|BUILD|fatal" full.txt | sort -u | head -80 > out/build-$M.txt; [ $code = 0 ] || tail -40 full.txt >> out/build-$M.txt
+          if [ $code = 0 ]; then
+            mkdir -p out/Payload && cp -R build/Build/Products/Release-iphoneos/Translate.app out/Payload/
+            (cd out && zip -qry Translate-$M.ipa Payload && ls -la Payload/Translate.app && plutil -p Payload/Translate.app/Info.plist && lipo -info Payload/Translate.app/Translate && rm -rf Payload) >> out/build-$M.txt 2>&1
+            gh release upload app out/Translate-$M.ipa --clobber
+          fi
+          gh release upload app out/build-$M.txt out/info-$M.txt --clobber; exit $code
+        shell: bash
+      - name: Try it in the simulator
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          cd ios
+          xcodebuild -project Translate.xcodeproj -scheme Translate -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > sim.txt 2>&1 || (tail -40 sim.txt > out/test-$M.txt; gh release upload app out/test-$M.txt --clobber; exit 1)
+          id=$(xcrun simctl list devices available -j | python3 -c "import sys,json; d=json.load(sys.stdin)['devices']; c=[(k,x['name'],x['udid']) for k,v in d.items() if 'iOS' in k for x in v if 'Pro Max' in x['name']]; c.sort(); print(c[-1][2])")
+          xcrun simctl boot $id; xcrun simctl bootstatus $id -b > /dev/null; xcrun simctl install $id build/Build/Products/Debug-iphonesimulator/Translate.app
+          export SIMCTL_CHILD_TEST_JS=$PWD/test/test.js SIMCTL_CHILD_TEST_PCM=$PWD/test/speech.pcm
+          (xcrun simctl launch --console-pty $id com.kevdogg0513.translate > out/test-$M.txt 2>&1 & echo $! > pid); 
+          for i in $(seq 1 30); do sleep 3; [ $i = 5 ] && xcrun simctl io $id screenshot out/screen-$M.png; grep -q "PAGE END" out/test-$M.txt && break; done
+          xcrun simctl io $id screenshot out/screen2-$M.png; gh release upload app out/test-$M.txt out/screen-$M.png out/screen2-$M.png --clobber
+        shell: bash

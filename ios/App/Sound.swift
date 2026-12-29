@@ -7,6 +7,7 @@ final class Sound: @unchecked Sendable {
     var tell: (String, Any) -> Void = { _, _ in }
 
     private struct Trouble: Error { let text: String }
+    private final class Once { var given = false }
     private let session = AVAudioSession.sharedInstance()
     private let queue = DispatchQueue(label: "sound", qos: .userInitiated)          // changing the sound setup can take a moment, the screen shouldn't wait for it
     private let voice = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)!
@@ -15,18 +16,23 @@ final class Sound: @unchecked Sendable {
     private var way = "pods"
     private var recording = false                                                   // the page wants the microphone
     private var running = false
+    private var tapped = false
     private var round = 0
     private var settled = Date.distantPast
 
     init() {
-        let on = { (name: Notification.Name, act: @escaping (Notification) -> Void) in
-            _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in self?.queue.async { act(note) } }
+        observe(AVAudioSession.interruptionNotification) { me, note, _ in me.interrupted(note) }
+        observe(AVAudioSession.routeChangeNotification) { me, note, at in me.rerouted(note, at) }
+        observe(AVAudioSession.mediaServicesWereResetNotification) { me, _, _ in me.again("the sound service was reset") }
+        observe(Notification.Name.AVAudioEngineConfigurationChange) { me, _, _ in me.changed() }
+        observe(UIApplication.didBecomeActiveNotification) { me, _, _ in if me.recording, !me.engine.isRunning { me.again("back in the app") } }
+    }
+
+    private func observe(_ name: Notification.Name, _ act: @escaping (Sound, Notification, Date) -> Void) {
+        NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
+            let at = Date()
+            self?.queue.async { if let me = self { act(me, note, at) } }
         }
-        on(AVAudioSession.interruptionNotification) { [weak self] in self?.interrupted($0) }
-        on(AVAudioSession.routeChangeNotification) { [weak self] in self?.rerouted($0) }
-        on(AVAudioSession.mediaServicesWereResetNotification) { [weak self] _ in self?.again("the sound service was reset") }
-        on(.AVAudioEngineConfigurationChange) { [weak self] _ in self?.changed() }
-        on(UIApplication.didBecomeActiveNotification) { [weak self] _ in if let s = self, s.recording, !s.engine.isRunning { s.again("back in the app") } }
     }
 
     // MARK: called by the page
@@ -49,6 +55,9 @@ final class Sound: @unchecked Sendable {
 
     /// Sound for the voice: Float32, mono, 24 kHz.
     func play(_ data: Data) {
+        #if targetEnvironment(simulator)
+        played += data.count / 4
+        #endif
         queue.async {
             if !self.running { self.onlyPlay() }
             let n = data.count / 4
@@ -93,25 +102,29 @@ final class Sound: @unchecked Sendable {
 
     /// Bluetooth is allowed for playing only (A2DP), not for calls (HFP). So the AirPods can't offer their microphone, and the iPhone's own one records.
     private func setUp() throws {
+        let there = way == "pods" && headphonesThere()
         try session.setCategory(.playAndRecord, mode: .default, options: way == "ear" ? [] : [.allowBluetoothA2DP])
         try session.setActive(true)
         try session.overrideOutputAudioPort(way == "loud" ? .speaker : .none)
-        if way == "pods", !wait({ self.inHeadphones }) { try secondWay() }
+        if there, !wait({ self.inHeadphones }) { try secondWay() }
         if session.currentRoute.inputs.first?.portType != .builtInMic, let own = session.availableInputs?.first(where: { $0.portType == .builtInMic }) { try session.setPreferredInput(own) }
     }
 
-    /// The voice should be in the headphones but isn't. If any are connected, calls are allowed as well for a moment, which shows them, and the iPhone's microphone is chosen by name.
+    /// An app that only plays always gets connected headphones, so this tells whether there are any.
+    private func headphonesThere() -> Bool {
+        try? session.setCategory(.playback)
+        try? session.setActive(true)
+        return inHeadphones
+    }
+
+    /// Headphones are connected, but the voice doesn't get there. So calls are allowed as well, and the iPhone's microphone is chosen by name.
     private func secondWay() throws {
-        try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothA2DP, .allowBluetoothHFP])
+        tell("log", "the headphones are there, but with the microphone on: \(line)")
+        try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothA2DP, AVAudioSession.CategoryOptions(rawValue: 0x4)])      // 4: Bluetooth for calls, which newer and older tools name differently
         try session.setActive(true)
-        let inputs = session.availableInputs ?? []
-        guard inputs.contains(where: { $0.portType != .builtInMic }), let own = inputs.first(where: { $0.portType == .builtInMic }) else {
-            tell("log", "no headphones connected")
-            return try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothA2DP])
-        }
-        try session.setPreferredInput(own)
-        if wait({ self.inHeadphones && self.session.currentRoute.inputs.first?.portType == .builtInMic }) { return tell("log", "the second way works: iPhone chosen by name") }
-        tell("log", "the second way gives \(line)")
+        if let own = session.availableInputs?.first(where: { $0.portType == .builtInMic }) { try session.setPreferredInput(own) }
+        if wait({ self.inHeadphones && self.session.currentRoute.inputs.first?.portType == .builtInMic }) { return tell("log", "the second way works") }
+        tell("log", "the second way gives: \(line)")
         try session.setPreferredInput(nil)
         try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothA2DP])
         try session.setActive(true)
@@ -141,6 +154,7 @@ final class Sound: @unchecked Sendable {
         guard let converter = AVAudioConverter(from: from, to: to) else { throw Trouble(text: "can’t convert \(from)") }
         converter.sampleRateConverterQuality = AVAudioQuality.max.rawValue
         if from.channelCount > 1 { converter.channelMap = [0] }
+        tapped = true
         input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(from.sampleRate / 20), format: from) { [weak self] buffer, _ in self?.heard(buffer, converter, to) }
         engine.prepare()
         try engine.start()
@@ -167,7 +181,7 @@ final class Sound: @unchecked Sendable {
     private func stop() {
         guard running else { return }
         running = false
-        if recording || engine.inputNode.numberOfInputs > 0 { engine.inputNode.removeTap(onBus: 0) }
+        if tapped { engine.inputNode.removeTap(onBus: 0); tapped = false }
         player.stop()
         engine.stop()
     }
@@ -175,10 +189,10 @@ final class Sound: @unchecked Sendable {
     private func heard(_ buffer: AVAudioPCMBuffer, _ converter: AVAudioConverter, _ format: AVAudioFormat) {
         let room = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate) + 64
         guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: room) else { return }
-        var given = false
+        let once = Once()
         converter.convert(to: out, error: nil) { _, status in
-            if given { status.pointee = .noDataNow; return nil }
-            given = true
+            if once.given { status.pointee = .noDataNow; return nil }
+            once.given = true
             status.pointee = .haveData
             return buffer
         }
@@ -195,10 +209,11 @@ final class Sound: @unchecked Sendable {
         if raw == AVAudioSession.InterruptionType.began.rawValue { tell("paused", true) } else { again("after an interruption") }
     }
 
-    private func rerouted(_ note: Notification) {
+    private func rerouted(_ note: Notification, _ at: Date) {
         guard recording else { return }
         let reason = AVAudioSession.RouteChangeReason(rawValue: note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0)
-        if reason == .newDeviceAvailable || reason == .oldDeviceUnavailable { again(reason == .newDeviceAvailable ? "headphones connected" : "headphones gone") } else if running { tell("route", route("changed")) }
+        // Starting causes such messages itself. Only later ones are about headphones really going in or out.
+        if at.timeIntervalSince(settled) > 0.7, reason == .newDeviceAvailable || reason == .oldDeviceUnavailable { again(reason == .newDeviceAvailable ? "headphones connected" : "headphones gone") } else if running { tell("route", route("changed")) }
     }
 
     /// iOS stops the engine when the sound setup changes. Changes right after a start are its own doing, and it is only started anew if it really stopped.
@@ -214,6 +229,7 @@ final class Sound: @unchecked Sendable {
     }
 
     #if targetEnvironment(simulator)
+    private var played = 0 { didSet { if played / 24_000 != oldValue / 24_000 { print("TEST voice", played / 24_000, "s") } } }
     // The simulator has no AirPods and the build machine no microphone: a recording takes its place.
     private func test(_ way: String) -> Bool {
         guard let path = ProcessInfo.processInfo.environment["TEST_PCM"], let all = FileManager.default.contents(atPath: path) else { return false }

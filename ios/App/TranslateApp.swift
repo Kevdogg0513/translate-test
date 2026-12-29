@@ -50,7 +50,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
     func load() { view.load(URLRequest(url: Self.home, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 20)) }
 
     /// App → page.
-    private func tell(_ kind: String, _ value: Any) {
+    nonisolated private func tell(_ kind: String, _ value: Any) {
         guard let data = try? JSONSerialization.data(withJSONObject: [kind, value]), let json = String(data: data, encoding: .utf8) else { return }
         DispatchQueue.main.async { self.view.evaluateJavaScript("window.shellEvent && shellEvent(...\(json))") }
     }
@@ -71,10 +71,11 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         }
     }
 
-    func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = action.request.url, action.targetFrame?.isMainFrame ?? true, let scheme = url.scheme, scheme.hasPrefix("http"), url.host != Self.home.host else { return decisionHandler(.allow) }
-        UIApplication.shared.open(url)
-        decisionHandler(.cancel)
+    /// Links to other sites open in Safari.
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard let url = action.request.url, action.targetFrame?.isMainFrame ?? true, url.scheme?.hasPrefix("http") == true, url.host != Self.home.host else { return .allow }
+        await UIApplication.shared.open(url)
+        return .cancel
     }
     func webView(_ view: WKWebView, createWebViewWith config: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = action.request.url { UIApplication.shared.open(url) }
