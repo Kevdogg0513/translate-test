@@ -200,6 +200,7 @@
     <section>
       <button id="copy" class="btn">Copy log</button>
       <p class="note">Conversations and the log disappear when you close the app. Test recordings: FLEURS by Google, CC BY 4.0, partly with added café noise or sped up. Version <span id="ver"></span></p>
+      <p class="note" id="until" hidden></p>
     </section>
   </div>
 </dialog>
@@ -220,7 +221,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.9.1';
+const VERSION = '1.9.2';
 const SR = 16000;                                   // Google wants 16 kHz mono PCM
 const HOST = 'generativelanguage.googleapis.com';
 const API = `https://${HOST}/v1beta/models/`;
@@ -1392,7 +1393,7 @@ class Output {
 // ───────────────────────── microphone and voice of the iPhone app ─────────────────────────
 class ShellMic {
   constructor(h) {
-    this.h = h; this.kind = 'phone'; this.pods = this.place = ''; this.headset = this.echo = this.reopening = this.paused = this.wanted = false; this.stream = null; this.last = this.delay = 0;
+    this.h = h; this.kind = 'phone'; this.pods = this.place = ''; this.headset = this.echo = this.reopening = this.paused = this.wanted = this.near = false; this.stream = null; this.last = this.delay = this.until = 0;
     window.shellEvent = (kind, v) => this.event(kind, v); setInterval(() => this.watch(), 1000);
   }
   open() { this.wanted = true; return new Promise((done, fail) => { this.done = done; this.fail = fail; shell({ do: 'open', way: cfg.way }); }); }
@@ -1404,10 +1405,11 @@ class ShellMic {
   event(kind, v) {
     if (kind === 'pcm') { if (this.stream) { const b = fromBase64(v); this.last = now(); this.h.onSamples(new Float32Array(b.buffer, b.byteOffset, b.byteLength >> 2)); } return; }
     if (kind === 'log') return log(`app: ${v}`);
+    if (kind === 'until') { this.until = v; log(`app: opens until ${new Date(v).toISOString().slice(0, 16)}`); return screen(); }      // a free Apple ID keeps it alive for seven days
     if (kind === 'paused') { this.paused = v; return this.h.onPaused(v); }
     if (kind === 'error') { const e = Object.assign(new Error(v.message), { name: v.name }), fail = this.fail; this.done = this.fail = null; this.reopening = false; return fail ? fail(e) : this.h.onLost(e); }
     const own = /^(Speaker|Receiver)?$/.test(v.outputType), short = n => /airpods/i.test(n) ? 'AirPods' : n || 'headphones';      // open, or route: something has changed
-    this.headset = !own; this.kind = v.inputType === 'MicrophoneBuiltIn' ? 'phone' : 'headset'; this.pods = own ? this.kind === 'headset' ? short(v.input) : '' : short(v.output);
+    this.headset = !own; this.near = !!v.there && own; this.kind = v.inputType === 'MicrophoneBuiltIn' ? 'phone' : 'headset'; this.pods = own ? this.kind === 'headset' ? short(v.input) : '' : short(v.output);
     this.place = own ? { Speaker: 'iPhone speaker', Receiver: 'Earpiece' }[v.outputType] || '' : this.pods; this.delay = v.delay;
     log(`mic: ${v.input} (${v.inputType}), voice: ${v.output} (${v.outputType}), ${v.rate} Hz, output delay ${v.delay} ms, ${v.why}`);
     if (kind === 'open' && this.wanted) { this.stream = true; this.last = now(); this.reopening = this.paused = false; const done = this.done; this.done = this.fail = null; if (done) done(); this.h.onPaused(false); this.h.onOpen(null); }
@@ -1441,7 +1443,8 @@ class ShellVoice extends Voice {
   detach() {}
   lag() { return `${mic.delay} ms`; }
 }
-const shellOut = { state: 'ready', asked: '', begin() {}, opened() { screen(); }, wrong: () => false, tap: () => showHow(), text: () => phase === 'on' && cfg.way === 'pods' && !mic.headset && !mic.reopening ? 'Connect your AirPods to hear the voice' : '' };
+const shellOut = { state: 'ready', asked: '', begin() {}, opened() { screen(); }, wrong: () => false, tap: () => showHow(), text: () => phase === 'on' && cfg.way === 'pods' && !mic.headset && !mic.reopening ? mic.near ? 'No voice in your AirPods. Other ways' : 'Connect your AirPods to hear the voice' : '' };
+const untilWhen = () => new Date(mic.until).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 // ───────────────────────── the session: microphone → live translation → captions ─────────────────────────
 const cap = new Captions(), voice = new (shell ? ShellVoice : Voice)();
@@ -1585,7 +1588,7 @@ function status() {
 function screen() {
   const v = cap.view(), empty = !v.lines.length && !v.soon, on = phase === 'on' || phase === 'starting';
   $('hintText').textContent = on ? 'Listening…' : 'Tap Start and point the phone at whoever is talking.';
-  $('hintMore').textContent = on ? cfg.way === 'ear' ? 'Hold the phone to your ear, like on a call.' : 'The translation appears here about two seconds after somebody speaks.' : 'Any language is recognised by itself. English is left alone.';
+  $('hintMore').textContent = on ? cfg.way === 'ear' ? 'Hold the phone to your ear, like on a call.' : 'The translation appears here about two seconds after somebody speaks.' : mic.until && mic.until - Date.now() < 1728e5 ? `This app opens until ${untilWhen()}. Then import it again with your Mac.` : 'Any language is recognised by itself. English is left alone.';
   $('view').className = [cfg.size, cfg.orig === 'off' ? 'plain' : '', empty ? 'void' : '', phase === 'idle' || !cap.stick ? 'browse' : ''].join(' ').trim();
   $('setup').hidden = !!cfg.key || !empty; $('hint').hidden = !cfg.key || !empty;
   $('goText').textContent = { idle: 'Start listening', starting: 'Starting…', on: 'Stop', ending: 'Finishing…' }[phase];
@@ -1689,7 +1692,10 @@ function showHow() { $('settings').close(); if (!$('how').open) $('how').showMod
 $('micFact').onclick = $('voiceFact').onclick = showHow;
 $('route').onclick = () => out.tap();
 $('howDone').onclick = () => $('how').close();
-if (shell) { const b = $('ways').querySelector('[value=pods]'); b.querySelector('span').textContent = 'The iPhone listens. The voice plays in your AirPods.'; $('ways').prepend(b); $('how').querySelector('.note').hidden = true; }
+if (shell) {
+  $('setup').querySelector('ol').innerHTML = '<li>Open the translator in Safari. In its settings, tap “Copy the key for the iPhone app”.</li><li>Paste it here. It is stored on this phone only.</li>';
+  const b = $('ways').querySelector('[value=pods]'); b.querySelector('span').textContent = 'The iPhone listens. The voice plays in your AirPods.'; $('ways').prepend(b); $('how').querySelector('.note').hidden = true;
+}
 $('how').addEventListener('click', e => { if (e.target === $('how')) $('how').close(); });
 $('ways').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const same = cfg.way === b.value; cfg.way = b.value; store.set('listen', cfg.way); if (!speaks()) voice.clear();
@@ -1707,6 +1713,7 @@ function openSettings() {
   $('key2').value = cfg.key; $('topic').value = cfg.topic; $('names').value = cfg.names;
   $('main2').value = cfg.main; $('voice').value = cfg.voice; $('size').value = cfg.size; $('orig').value = cfg.orig;
   $('copyKey').hidden = !cfg.key || !!shell; $('test').disabled = $('tryVoice').disabled = !cfg.key || phase !== 'idle'; $('hear').disabled = !lastSound || lastSound.total < SR;
+  $('until').hidden = !mic.until; if (mic.until) $('until').textContent = `This app opens until ${untilWhen()}. Then connect the phone to your Mac and import the app again. Your settings stay.`;
   if (!$('settings').open) $('settings').showModal();
 }
 $('gear').onclick = openSettings;
