@@ -219,7 +219,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.8';
+const VERSION = '1.9';
 const SR = 16000;                                   // Google wants 16 kHz mono PCM
 const HOST = 'generativelanguage.googleapis.com';
 const API = `https://${HOST}/v1beta/models/`;
@@ -245,6 +245,11 @@ function fromBase64(text) {
   return out;
 }
 
+// ───────────────────────── inside the iPhone app ─────────────────────────
+// The iPhone app is this page in a small shell (folder ios, branch native) that records and plays instead of Safari. Safari always moves microphone and voice
+// together. The shell doesn't: there the iPhone listens while the voice plays in the AirPods.
+const shell = window.webkit && webkit.messageHandlers && webkit.messageHandlers.sound ? m => webkit.messageHandlers.sound.postMessage(m) : null;
+
 // ───────────────────────── settings, kept on this phone only ─────────────────────────
 const store = {
   get(k, d = null) { try { const v = localStorage.getItem('tt.' + k); return v === null ? d : v; } catch { return d; } },
@@ -257,7 +262,7 @@ const cfg = {
   names: store.get('names', store.get('gloss', '').split('\n').map(l => l.split(':')[0].trim()).filter(Boolean).join('\n')),
   // Four ways to listen. In Safari microphone and voice always move together: when the voice goes to the AirPods, their microphone comes along
   // (his log of 29 December, 21:36). So there are no separate switches for the two, only pairs that exist.
-  way: ['read', 'ear', 'loud', 'pods'].includes(store.get('listen')) ? store.get('listen') : 'read',
+  way: ['read', 'ear', 'loud', 'pods'].includes(store.get('listen')) ? store.get('listen') : shell ? 'pods' : 'read',
   voice: store.get('voice3', store.get('voice2') === 'same' ? 'same' : 'Kore'),
   size: store.get('size', 'm'), orig: store.get('orig', 'on'),
   main: store.get('main', 'auto'),                                                     // the language to expect most; any other one may come up
@@ -1383,10 +1388,64 @@ class Output {
   }
 }
 
+// ───────────────────────── microphone and voice of the iPhone app ─────────────────────────
+class ShellMic {
+  constructor(h) {
+    this.h = h; this.kind = 'phone'; this.pods = this.place = ''; this.headset = this.echo = this.reopening = this.paused = this.wanted = false; this.stream = null; this.last = this.delay = 0;
+    window.shellEvent = (kind, v) => this.event(kind, v); setInterval(() => this.watch(), 1000);
+  }
+  open() { this.wanted = true; return new Promise((done, fail) => { this.done = done; this.fail = fail; shell({ do: 'open', way: cfg.way }); }); }
+  reopen(why) { if (!this.wanted) return; log(`mic: reopening, ${why}`); this.last = now(); this.reopening = true; shell({ do: 'open', way: cfg.way }); status(); }
+  async again(why) { if (!this.stream) return false; this.reopen(why); return true; }
+  stop(hold) { this.wanted = false; this.stream = null; const end = () => { if (!this.wanted) shell({ do: 'close' }); }; if (hold) hold.then(end, end); else end(); }      // hold: until the last words are spoken
+  back() {} devicesChanged() {}                                                         // the shell looks after both itself
+  watch() { if (this.stream && !this.paused && !document.hidden && now() - this.last > 3500) this.reopen('no sound arriving'); }
+  event(kind, v) {
+    if (kind === 'pcm') { if (this.stream) { const b = fromBase64(v); this.last = now(); this.h.onSamples(new Float32Array(b.buffer, b.byteOffset, b.byteLength >> 2)); } return; }
+    if (kind === 'log') return log(`app: ${v}`);
+    if (kind === 'paused') { this.paused = v; return this.h.onPaused(v); }
+    if (kind === 'error') { const e = Object.assign(new Error(v.message), { name: v.name }), fail = this.fail; this.done = this.fail = null; this.reopening = false; return fail ? fail(e) : this.h.onLost(e); }
+    const own = /^(Speaker|Receiver)?$/.test(v.outputType), short = n => /airpods/i.test(n) ? 'AirPods' : n || 'headphones';      // open, or route: something has changed
+    this.headset = !own; this.kind = v.inputType === 'MicrophoneBuiltIn' ? 'phone' : 'headset'; this.pods = own ? this.kind === 'headset' ? short(v.input) : '' : short(v.output);
+    this.place = own ? { Speaker: 'iPhone speaker', Receiver: 'Earpiece' }[v.outputType] || '' : this.pods; this.delay = v.delay;
+    log(`mic: ${v.input} (${v.inputType}), voice: ${v.output} (${v.outputType}), ${v.rate} Hz, output delay ${v.delay} ms, ${v.why}`);
+    if (kind === 'open' && this.wanted) { this.stream = true; this.last = now(); this.reopening = this.paused = false; const done = this.done; this.done = this.fail = null; if (done) done(); this.h.onPaused(false); this.h.onOpen(null); }
+    screen();
+  }
+}
+// The player from above, run by the page itself. It hands the shell its sound in small pieces and stays 150 ms ahead.
+class Runner {
+  constructor() {
+    let P; const inner = { postMessage: d => { if (d.left !== undefined && this.until > now()) d.left += (this.until - now()) / 1000; if (this.port.onmessage) this.port.onmessage({ data: d }); } };
+    new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', VOICE)(class { constructor() { this.port = inner; } }, (_, c) => { P = c; }, 24000);
+    this.p = new P(); this.at = this.until = 0; this.port = { onmessage: null, postMessage: d => { if (d === 'clear') { shell({ do: 'clear' }); this.until = 0; } inner.onmessage({ data: d }); } };
+    setInterval(() => this.run(), 30);
+  }
+  run() {
+    const t = now(), parts = []; let from = 0; if (this.at < t - 500) this.at = t;       // the page was asleep
+    for (; this.at < t + 150; this.at += 10) {
+      const o = new Float32Array(240), was = this.p.on; this.p.process(null, [[o]]);
+      if (was || this.p.on) { if (!parts.length) from = this.at; parts.push(o); } else if (parts.length) { this.send(parts, from); parts.length = 0; }
+    }
+    if (parts.length) this.send(parts, from);
+  }
+  send(parts, from) {
+    const free = Math.max(this.until, now()), gap = Math.max(0, Math.round((from - free) * 24)), x = new Float32Array(gap + parts.length * 240);      // after a silence: keep the head start
+    parts.forEach((p, i) => x.set(p, gap + i * 240)); this.until = free + x.length / 24; shell({ do: 'play', pcm: toBase64(new Uint8Array(x.buffer)) });
+  }
+}
+class ShellVoice extends Voice {
+  constructor() { super(); this.ctx = { sampleRate: 24000 }; this.node = new Runner(); this.pace = 1; }
+  async attach() {}
+  detach() {}
+  lag() { return `${mic.delay} ms`; }
+}
+const shellOut = { state: 'ready', asked: '', begin() {}, opened() { screen(); }, wrong: () => false, tap: () => showHow(), text: () => phase === 'on' && cfg.way === 'pods' && !mic.headset && !mic.reopening ? 'Connect your AirPods to hear the voice' : '' };
+
 // ───────────────────────── the session: microphone → live translation → captions ─────────────────────────
-const cap = new Captions(), voice = new Voice();
+const cap = new Captions(), voice = new (shell ? ShellVoice : Voice)();
 let ses = null, lastSound = null, wake = null;
-const speaks = () => cfg.way === 'loud' || (cfg.way === 'pods' && mic.headset && mic.kind === 'headset') || (cfg.way === 'ear' && out.asked === 'ear' && !out.wrong());     // anywhere else the voice would talk over the people
+const speaks = () => shell ? { read: false, pods: mic.headset, ear: mic.place !== 'iPhone speaker', loud: true }[cfg.way] : cfg.way === 'loud' || (cfg.way === 'pods' && mic.headset && mic.kind === 'headset') || (cfg.way === 'ear' && out.asked === 'ear' && !out.wrong());     // anywhere else the voice would talk over the people
 
 class Session {
   constructor(key) {
@@ -1493,9 +1552,9 @@ let note = null;                                                                
 
 // Which microphone records and where the voice comes out. While the app is running this is what really happens, and never just what was chosen.
 function facts() {
-  const on = phase === 'on', pods = mic.pods || 'AirPods', mine = cfg.way !== 'pods', hs = mic.kind === 'headset', wait = phase === 'starting' ? 'Starting…' : on && (mic.reopening || out.state === 'busy') ? 'Switching…' : '';
+  const on = phase === 'on', pods = mic.pods || 'AirPods', mine = !!shell || cfg.way !== 'pods', hs = mic.kind === 'headset', wait = phase === 'starting' ? 'Starting…' : on && (mic.reopening || out.state === 'busy') ? 'Switching…' : '';
   const m = wait ? [wait, 'off'] : !on ? [mine ? 'iPhone' : pods, ''] : [hs ? pods : 'iPhone', hs === mine ? 'warn' : ''];
-  const v = cfg.way === 'read' ? ['Off', 'off'] : wait ? [wait, 'off'] : on && !speaks() ? ['Silent', 'warn'] : [{ ear: 'Earpiece', loud: on && hs ? pods : 'iPhone speaker', pods }[cfg.way], ''];
+  const v = cfg.way === 'read' ? ['Off', 'off'] : wait ? [wait, 'off']       : on && !speaks() ? ['Silent', 'warn'] : [on && shell ? mic.place : { ear: 'Earpiece', loud: on && hs ? pods : 'iPhone speaker', pods }[cfg.way], ''];
   const put = (id, [text, cls]) => { const e = $(id), b = e.querySelector('b'); if (b.textContent !== text) b.textContent = text; if (e.className !== cls) e.className = cls; }; put('micFact', m); put('voiceFact', v);
   if (!$('how').open) return;
   for (const b of $('ways').children) b.className = b.value === cfg.way ? 'is' : '';
@@ -1551,24 +1610,24 @@ function fatal(kind, message) {
   if (kind === 'key') { openSettings(); $('say2').textContent = `${WHY.key}. Google’s answer: ${message}`; $('say2').className = 'say bad'; }
 }
 
-const mic = new Mic({
+const mic = new (shell ? ShellMic : Mic)({
   onEngine: ctx => { echo.reset(); treble.clear(); heardAs = ''; clean = 0; return voice.attach(ctx); },
   onOpen: tap => { if (tap && voice.out) voice.out.connect(tap, 0, 1); screen(); out.opened(); },
   onSamples: x => ses && ses.samples(x),
   onBoth: (x, own, rate) => { treble.push(x, rate); if (phase === 'on' && voice.node) route(echo.push(x, own, rate)); },
   onPaused: p => { if (ses && ses.paused !== p) { ses.paused = p; log(p ? 'mic: paused' : 'mic: running'); status(); } },
-  onLost: e => { note = e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in iPhone Settings, Apps, Safari' : 'The microphone stopped. Tap Start again'; stop(true); },
+  onLost: e => { note = e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in iPhone Settings, Apps, ' + (shell ? 'Translate' : 'Safari') : 'The microphone stopped. Tap Start again'; stop(true); },
 });
 
 // Does the microphone hear the voice? Only for the log: it tells where the sound really came out.
-const echo = new Echo(), treble = new Treble(), out = new Output(); let heardAs = '', clean = 0;
+const echo = new Echo(), treble = new Treble(), out = shell ? shellOut : new Output(); let heardAs = '', clean = 0;
 function route(r) {
   if (!r || mic.echo) return;
   const as = r.score > 14 && r.share > 0.15 ? 'loud' : r.score < 12 && r.share < 0.1 ? 'fine' : ''; clean = as === 'fine' ? clean + 1 : 0; echo.pause = clean > 5 ? 4000 : 1000;
   if (as && as !== heardAs) { heardAs = as; log(`voice: ${as === 'loud' ? 'comes out of the iPhone, the microphone hears it' : 'not heard by the microphone'} (likeness ${r.score.toFixed(0)}, ${r.delay.toFixed(0)} ms later, ${Math.round(r.share * 100)} % of the sound)`); }
 }
 
-async function keepAwake() { try { if (!wake || wake.released) wake = await navigator.wakeLock.request('screen'); } catch {} }
+async function keepAwake() { if (!shell) try { if (!wake || wake.released) wake = await navigator.wakeLock.request('screen'); } catch {} }
 
 async function start() {
   if (phase !== 'idle' || !cfg.key || testing) return;
@@ -1579,7 +1638,7 @@ async function start() {
   catch (e) {
     log(`mic: ${e.name} ${e.message}`);
     mine.live.kill(); mine.backup.over = true; clearInterval(mine.timer); mic.stop(); ses = null; phase = 'idle';
-    note = e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in iPhone Settings, Apps, Safari' : e.name === 'NotFoundError' ? 'No microphone found' : `The microphone didn’t start (${e.name})`;
+    note = e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in iPhone Settings, Apps, ' + (shell ? 'Translate' : 'Safari') : e.name === 'NotFoundError' ? 'No microphone found' : `The microphone didn’t start (${e.name})`;
     return screen();
   }
   if (phase !== 'starting' || ses !== mine) return;                                    // stopped or failed meanwhile
@@ -1629,6 +1688,7 @@ function showHow() { $('settings').close(); if (!$('how').open) $('how').showMod
 $('micFact').onclick = $('voiceFact').onclick = showHow;
 $('route').onclick = () => out.tap();
 $('howDone').onclick = () => $('how').close();
+if (shell) { const b = $('ways').querySelector('[value=pods]'); b.querySelector('span').textContent = 'The iPhone listens. The voice plays in your AirPods.'; $('ways').prepend(b); $('how').querySelector('.note').hidden = true; }
 $('how').addEventListener('click', e => { if (e.target === $('how')) $('how').close(); });
 $('ways').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const same = cfg.way === b.value; cfg.way = b.value; store.set('listen', cfg.way); if (!speaks()) voice.clear();
@@ -1691,6 +1751,11 @@ let replay = null;
 $('hear').onclick = () => {
   if (replay) { replay.close().catch(() => {}); replay = null; $('hear').textContent = 'Play back the last 10 seconds'; $('sayHear').textContent = ''; return; }
   if (!lastSound || lastSound.total < SR) return;
+  if (shell) {
+    const x = new Resampler(SR, 24000).push(Float32Array.from(lastSound.slice(lastSound.total - 10 * SR, lastSound.total), v => v / 32768)).slice(), end = setTimeout(() => { if (replay) $('hear').click(); }, x.length / 24 + 400);
+    shell({ do: 'play', pcm: toBase64(new Uint8Array(x.buffer)) }); replay = { close: async () => { clearTimeout(end); shell({ do: 'clear' }); if (phase === 'idle') shell({ do: 'close' }); } };
+    $('hear').textContent = 'Stop playback'; $('sayHear').className = 'say'; $('sayHear').textContent = 'If the voice sounds clear and normal here, the microphone is fine.'; return;
+  }
   const pcm = lastSound.slice(lastSound.total - 10 * SR, lastSound.total), c = replay = newContext(0), buf = c.createBuffer(1, pcm.length, SR), ch = buf.getChannelData(0);
   for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
   const s = c.createBufferSource(); s.buffer = buf; s.connect(c.destination); s.start(); c.resume().catch(() => {});
@@ -1783,7 +1848,7 @@ $('test').onclick = runTest;
 
 $('tryVoice').onclick = async () => {
   if (testing || phase !== 'idle' || !cfg.key) return;
-  const ctx = newContext(0), out = $('sayVoice'), pick = $('voice').value; ctx.resume().catch(() => {});                 // has to start with the tap
+  const ctx = shell ? { resume: async () => {}, close: async () => shell({ do: 'close' }) } : newContext(0), out = $('sayVoice'), pick = $('voice').value; ctx.resume().catch(() => {});                 // has to start with the tap
   testing = true; halt = false; $('tryVoice').disabled = $('test').disabled = true; screen(); out.className = 'say'; out.textContent = 'Translating a German recording…'; cfg.voice = pick; store.set('voice3', pick); profileAt = 0;
   try {
     voice.reset(); await voice.attach(ctx); const file = await fetch(`check/de.wav?v=${VERSION}`), g = await listen(new Int16Array((await file.arrayBuffer()).slice(44)), null, (p, pace) => voice.play(p, pace));
@@ -1805,7 +1870,7 @@ async function checkUpdate() {
 }
 
 $('ver').textContent = VERSION;
-log(`Translate ${VERSION} · ${(navigator.userAgent.match(/iPhone OS [\d_]+|Version\/[\d.]+/g) || ['browser']).join(' ')} · ${matchMedia('(display-mode: standalone)').matches ? 'Home Screen' : 'browser tab'} · key ${cfg.key ? 'saved' : 'missing'}`);
+log(`Translate ${VERSION} · ${(navigator.userAgent.match(/iPhone OS [\d_]+|Version\/[\d.]+/g) || ['browser']).join(' ')} · ${shell ? 'iPhone app' : matchMedia('(display-mode: standalone)').matches ? 'Home Screen' : 'browser tab'} · key ${cfg.key ? 'saved' : 'missing'}`);
 screen(); checkUpdate();
 if (window.caches) caches.delete('transformers-cache').then(had => had && log('old on-phone models removed')).catch(() => {});     // several hundred MB from earlier versions
 </script>
