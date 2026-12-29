@@ -1,0 +1,17 @@
+name: iPhone app
+on:
+  workflow_dispatch:
+  push:
+    branches: [native]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: What is on this machine
+        run: |
+          sw_vers; xcodebuild -version; ls /Applications | grep -i xcode; xcodebuild -showsdks | grep -i ios; xcrun simctl list devices available | grep -i "iphone" | head -8
