@@ -18,6 +18,8 @@ final class Sound: @unchecked Sendable {
     private var tapped = false
     private var round = 0
     private var settled = Date.distantPast
+    private var bumps = 0                                                           // how often iOS has stopped the engine in a row
+    private var plain = false                                                       // echo removal doesn't hold on this phone
     private var there = false                                                       // headphones are connected, whether or not the voice gets there
 
     init() {
@@ -44,6 +46,7 @@ final class Sound: @unchecked Sendable {
         queue.async {
             self.way = way
             self.recording = true
+            self.plain = false
             AVAudioApplication.requestRecordPermission { allowed in
                 self.queue.async {
                     guard self.recording else { return }
@@ -145,10 +148,18 @@ final class Sound: @unchecked Sendable {
         engine = AVAudioEngine()
         player = AVAudioPlayerNode()
         let input = engine.inputNode
-        if way == "loud" { try input.setVoiceProcessingEnabled(true) }                // removes the voice from the recording. It also suppresses distant people, so only when the voice plays out loud
+        if way == "loud", !plain { try input.setVoiceProcessingEnabled(true) }        // removes the voice from the recording. It also suppresses distant people, so only when the voice plays out loud
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: voice)
-        let from = input.outputFormat(forBus: 0)
+        try listen()
+        engine.prepare()
+        try engine.start()
+        player.play()
+        running = true
+    }
+
+    private func listen() throws {
+        let input = engine.inputNode, from = input.outputFormat(forBus: 0)
         guard from.sampleRate > 0, from.channelCount > 0 else { throw Trouble(text: "no microphone") }
         let ear = Ear()
         tapped = true
@@ -156,10 +167,6 @@ final class Sound: @unchecked Sendable {
         input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(from.sampleRate / 20), format: nil) { [weak self] buffer, _ in
             if let data = ear.hear(buffer) { self?.tell("pcm", data.base64EncodedString()) }
         }
-        engine.prepare()
-        try engine.start()
-        player.play()
-        running = true
     }
 
     /// Only the voice, without the microphone, for trying out voices.
@@ -205,7 +212,24 @@ final class Sound: @unchecked Sendable {
     /// iOS stops the engine when the sound setup changes. Changes right after a start are its own doing, and it is only started anew if it really stopped.
     private func changed() {
         guard recording, running, !engine.isRunning else { return }
-        if Date().timeIntervalSince(settled) > 0.5 { again("the sound setup changed") } else { queue.asyncAfter(deadline: .now() + 0.6) { if self.recording, self.running, !self.engine.isRunning { self.again("the sound setup changed") } } }
+        let since = Date().timeIntervalSince(settled)
+        bumps = since > 5 ? 1 : bumps + 1
+        if way == "loud", !plain {                                                   // turning on echo removal is such a change. A new engine would run into it again, the same one doesn't
+            if bumps < 4, resume() { return }
+            plain = true
+            tell("log", "echo removal doesn’t hold, going on without")
+            return again("without echo removal")
+        }
+        if since > 0.5 { again("the sound setup changed") } else { queue.asyncAfter(deadline: .now() + 0.6) { if self.recording, self.running, !self.engine.isRunning { self.again("the sound setup changed") } } }
+    }
+
+    private func resume() -> Bool {
+        engine.inputNode.removeTap(onBus: 0)
+        tapped = false
+        do { try listen(); engine.prepare(); try engine.start() } catch { return false }
+        player.play()
+        settled = Date()
+        return true
     }
 
     private func route(_ why: String) -> [String: Any] {
@@ -241,14 +265,16 @@ private final class Ear: @unchecked Sendable {
     private var next: AVAudioPCMBuffer?
 
     func hear(_ buffer: AVAudioPCMBuffer) -> Data? {
-        if converter?.inputFormat != buffer.format {
-            converter = AVAudioConverter(from: buffer.format, to: to)
+        let n = Int(buffer.frameLength), rate = buffer.format.sampleRate
+        if converter?.inputFormat.sampleRate != rate, let from = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1) {
+            converter = AVAudioConverter(from: from, to: to)
             converter?.sampleRateConverterQuality = AVAudioQuality.max.rawValue
-            if buffer.format.channelCount > 1 { converter?.channelMap = [0] }
         }
-        let room = AVAudioFrameCount(Double(buffer.frameLength) * to.sampleRate / buffer.format.sampleRate) + 64
-        guard let converter, let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: room) else { return nil }
-        next = buffer
+        guard n > 0, let heard = buffer.floatChannelData, let converter, let one = AVAudioPCMBuffer(pcmFormat: converter.inputFormat, frameCapacity: AVAudioFrameCount(n)),
+              let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: AVAudioFrameCount(Double(n) * to.sampleRate / rate) + 64) else { return nil }
+        one.frameLength = AVAudioFrameCount(n)
+        for i in 0..<n { one.floatChannelData![0][i] = heard[0][i * buffer.stride] }      // the first channel. With echo removal there can be more, which are of no use here
+        next = one
         converter.convert(to: out, error: nil) { _, status in
             guard let one = self.next else { status.pointee = .noDataNow; return nil }
             self.next = nil
