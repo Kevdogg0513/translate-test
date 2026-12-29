@@ -1,0 +1,233 @@
+// Records with the iPhone's own microphone and plays the English voice wherever it is wanted.
+import AVFoundation
+import UIKit
+
+final class Sound: @unchecked Sendable {
+    /// Messages to the page: open, route, pcm, paused, error, log.
+    var tell: (String, Any) -> Void = { _, _ in }
+
+    private struct Trouble: Error { let text: String }
+    private let session = AVAudioSession.sharedInstance()
+    private let queue = DispatchQueue(label: "sound", qos: .userInitiated)          // changing the sound setup can take a moment, the screen shouldn't wait for it
+    private let voice = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)!
+    private var engine = AVAudioEngine()
+    private var player = AVAudioPlayerNode()
+    private var way = "pods"
+    private var recording = false                                                   // the page wants the microphone
+    private var running = false
+    private var round = 0
+    private var settled = Date.distantPast
+
+    init() {
+        let on = { (name: Notification.Name, act: @escaping (Notification) -> Void) in
+            _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in self?.queue.async { act(note) } }
+        }
+        on(AVAudioSession.interruptionNotification) { [weak self] in self?.interrupted($0) }
+        on(AVAudioSession.routeChangeNotification) { [weak self] in self?.rerouted($0) }
+        on(AVAudioSession.mediaServicesWereResetNotification) { [weak self] _ in self?.again("the sound service was reset") }
+        on(.AVAudioEngineConfigurationChange) { [weak self] _ in self?.changed() }
+        on(UIApplication.didBecomeActiveNotification) { [weak self] _ in if let s = self, s.recording, !s.engine.isRunning { s.again("back in the app") } }
+    }
+
+    // MARK: called by the page
+
+    func open(way: String) {
+        #if targetEnvironment(simulator)
+        if test(way) { return }
+        #endif
+        queue.async {
+            self.way = way
+            self.recording = true
+            AVAudioApplication.requestRecordPermission { allowed in
+                self.queue.async {
+                    guard self.recording else { return }
+                    if allowed { self.start("opened") } else { self.recording = false; self.tell("error", ["name": "NotAllowedError", "message": "the microphone is not allowed"]) }
+                }
+            }
+        }
+    }
+
+    /// Sound for the voice: Float32, mono, 24 kHz.
+    func play(_ data: Data) {
+        queue.async {
+            if !self.running { self.onlyPlay() }
+            let n = data.count / 4
+            guard self.running, n > 0, let buffer = AVAudioPCMBuffer(pcmFormat: self.voice, frameCapacity: AVAudioFrameCount(n)) else { return }
+            buffer.frameLength = AVAudioFrameCount(n)
+            data.withUnsafeBytes { raw in _ = memcpy(buffer.floatChannelData![0], raw.baseAddress!, n * 4) }
+            self.player.scheduleBuffer(buffer)
+        }
+    }
+
+    func clear() { queue.async { if self.running { self.player.stop(); self.player.play() } } }
+
+    func close() {
+        queue.async {
+            self.recording = false
+            self.round += 1
+            self.stop()
+            try? self.session.setActive(false, options: .notifyOthersOnDeactivation)
+            DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = false }
+        }
+    }
+
+    // MARK: the sound setup
+
+    private func start(_ why: String, tries: Int = 0) {
+        round += 1
+        let mine = round
+        stop()
+        do {
+            try setUp()
+            try run()
+            settled = Date()
+            DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = true }
+            tell("open", route(why))
+        } catch {
+            let text = (error as? Trouble)?.text ?? "\((error as NSError).domain) \((error as NSError).code) \(error.localizedDescription)"
+            tell("log", "sound didn’t start (\(why)): \(text)")
+            guard tries < 8 else { recording = false; tell("error", ["name": "NotReadableError", "message": text]); return }
+            queue.asyncAfter(deadline: .now() + min(0.3 * pow(2, Double(tries)), 4)) { if self.recording, self.round == mine { self.start(why, tries: tries + 1) } }
+        }
+    }
+
+    /// Bluetooth is allowed for playing only (A2DP), not for calls (HFP). So the AirPods can't offer their microphone, and the iPhone's own one records.
+    private func setUp() throws {
+        try session.setCategory(.playAndRecord, mode: .default, options: way == "ear" ? [] : [.allowBluetoothA2DP])
+        try session.setActive(true)
+        try session.overrideOutputAudioPort(way == "loud" ? .speaker : .none)
+        if way == "pods", !wait({ self.inHeadphones }) { try secondWay() }
+        if session.currentRoute.inputs.first?.portType != .builtInMic, let own = session.availableInputs?.first(where: { $0.portType == .builtInMic }) { try session.setPreferredInput(own) }
+    }
+
+    /// The voice should be in the headphones but isn't. If any are connected, calls are allowed as well for a moment, which shows them, and the iPhone's microphone is chosen by name.
+    private func secondWay() throws {
+        try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothA2DP, .allowBluetoothHFP])
+        try session.setActive(true)
+        let inputs = session.availableInputs ?? []
+        guard inputs.contains(where: { $0.portType != .builtInMic }), let own = inputs.first(where: { $0.portType == .builtInMic }) else {
+            tell("log", "no headphones connected")
+            return try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothA2DP])
+        }
+        try session.setPreferredInput(own)
+        if wait({ self.inHeadphones && self.session.currentRoute.inputs.first?.portType == .builtInMic }) { return tell("log", "the second way works: iPhone chosen by name") }
+        tell("log", "the second way gives \(line)")
+        try session.setPreferredInput(nil)
+        try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothA2DP])
+        try session.setActive(true)
+        _ = wait { self.inHeadphones }
+    }
+
+    private func wait(_ done: () -> Bool) -> Bool {
+        for _ in 0..<15 { if done() { return true }; Thread.sleep(forTimeInterval: 0.1) }
+        return done()
+    }
+    private var inHeadphones: Bool { session.currentRoute.outputs.contains { ![.builtInSpeaker, .builtInReceiver].contains($0.portType) } }
+    private var line: String {
+        let name = { (p: [AVAudioSessionPortDescription]) in p.map { "\($0.portName) (\($0.portType.rawValue))" }.joined(separator: ", ") }
+        return "in \(name(session.currentRoute.inputs)) | out \(name(session.currentRoute.outputs))"
+    }
+
+    private func run() throws {
+        engine = AVAudioEngine()
+        player = AVAudioPlayerNode()
+        let input = engine.inputNode
+        if way == "loud" { try input.setVoiceProcessingEnabled(true) }                // removes the voice from the recording. It also suppresses distant people, so only when the voice plays out loud
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: voice)
+        let from = input.outputFormat(forBus: 0)
+        guard from.sampleRate > 0, from.channelCount > 0 else { throw Trouble(text: "no microphone") }
+        let to = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
+        guard let converter = AVAudioConverter(from: from, to: to) else { throw Trouble(text: "can’t convert \(from)") }
+        converter.sampleRateConverterQuality = AVAudioQuality.max.rawValue
+        if from.channelCount > 1 { converter.channelMap = [0] }
+        input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(from.sampleRate / 20), format: from) { [weak self] buffer, _ in self?.heard(buffer, converter, to) }
+        engine.prepare()
+        try engine.start()
+        player.play()
+        running = true
+    }
+
+    /// Only the voice, without the microphone, for trying out voices.
+    private func onlyPlay() {
+        do {
+            try session.setCategory(.playback)
+            try session.setActive(true)
+            engine = AVAudioEngine()
+            player = AVAudioPlayerNode()
+            engine.attach(player)
+            engine.connect(player, to: engine.mainMixerNode, format: voice)
+            engine.prepare()
+            try engine.start()
+            player.play()
+            running = true
+        } catch { tell("log", "voice didn’t start: \(error.localizedDescription)") }
+    }
+
+    private func stop() {
+        guard running else { return }
+        running = false
+        if recording || engine.inputNode.numberOfInputs > 0 { engine.inputNode.removeTap(onBus: 0) }
+        player.stop()
+        engine.stop()
+    }
+
+    private func heard(_ buffer: AVAudioPCMBuffer, _ converter: AVAudioConverter, _ format: AVAudioFormat) {
+        let room = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate) + 64
+        guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: room) else { return }
+        var given = false
+        converter.convert(to: out, error: nil) { _, status in
+            if given { status.pointee = .noDataNow; return nil }
+            given = true
+            status.pointee = .haveData
+            return buffer
+        }
+        guard out.frameLength > 0, let samples = out.floatChannelData?[0] else { return }
+        tell("pcm", Data(bytes: samples, count: Int(out.frameLength) * 4).base64EncodedString())
+    }
+
+    // MARK: calls, Siri, headphones going in and out
+
+    private func again(_ why: String) { if recording { start(why) } }
+
+    private func interrupted(_ note: Notification) {
+        guard recording, let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
+        if raw == AVAudioSession.InterruptionType.began.rawValue { tell("paused", true) } else { again("after an interruption") }
+    }
+
+    private func rerouted(_ note: Notification) {
+        guard recording else { return }
+        let reason = AVAudioSession.RouteChangeReason(rawValue: note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0)
+        if reason == .newDeviceAvailable || reason == .oldDeviceUnavailable { again(reason == .newDeviceAvailable ? "headphones connected" : "headphones gone") } else if running { tell("route", route("changed")) }
+    }
+
+    /// iOS stops the engine when the sound setup changes. Changes right after a start are its own doing, and it is only started anew if it really stopped.
+    private func changed() {
+        guard recording, running, !engine.isRunning else { return }
+        if Date().timeIntervalSince(settled) > 0.5 { again("the sound setup changed") } else { queue.asyncAfter(deadline: .now() + 0.6) { if self.recording, self.running, !self.engine.isRunning { self.again("the sound setup changed") } } }
+    }
+
+    private func route(_ why: String) -> [String: Any] {
+        let i = session.currentRoute.inputs.first, o = session.currentRoute.outputs.first
+        return ["why": why, "input": i?.portName ?? "", "inputType": i?.portType.rawValue ?? "", "output": o?.portName ?? "", "outputType": o?.portType.rawValue ?? "",
+                "rate": Int(session.sampleRate), "delay": Int(session.outputLatency * 1000)]
+    }
+
+    #if targetEnvironment(simulator)
+    // The simulator has no AirPods and the build machine no microphone: a recording takes its place.
+    private func test(_ way: String) -> Bool {
+        guard let path = ProcessInfo.processInfo.environment["TEST_PCM"], let all = FileManager.default.contents(atPath: path) else { return false }
+        print("TEST open", way)
+        round += 1
+        let mine = round
+        tell("open", ["why": "test", "input": "iPhone Microphone", "inputType": "MicrophoneBuiltIn", "output": "AirPods Pro", "outputType": "BluetoothA2DPOutput", "rate": 48000, "delay": 160])
+        func next(_ at: Int) {
+            guard mine == self.round, at < all.count else { return }
+            self.tell("pcm", all.subdata(in: at..<min(at + 6400, all.count)).base64EncodedString())
+            self.queue.asyncAfter(deadline: .now() + 0.1) { next(at + 6400) }
+        }
+        queue.async { next(0) }
+        return true
+    }
+    #endif
+}
