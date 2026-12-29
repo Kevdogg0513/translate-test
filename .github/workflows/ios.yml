@@ -75,5 +75,5 @@ jobs:
           export SIMCTL_CHILD_TEST_JS=$PWD/test/copy.js SIMCTL_CHILD_TEST_HOME=https://127.0.0.1:9/
           (xcrun simctl launch --console-pty $id $APP >> $t 2>&1 &)
           for i in $(seq 1 40); do sleep 1; grep -q "copy .* END" $t && break; done; xcrun simctl terminate $id $APP; date >> $t
-          mkdir -p crashes; cp ~/Library/Logs/DiagnosticReports/Translate* crashes/ 2>/dev/null; ls crashes >> $t; for f in crashes/*; do [ -f "$f" ] && head -c 6000 "$f" >> $t; done
-          gh release upload app $t out/screen-$M.png --clobber
+          cat ~/Library/Logs/DiagnosticReports/Translate*.ips > out/crash-$M.txt 2>/dev/null; ls ~/Library/Logs/DiagnosticReports >> $t
+          gh release upload app $t out/crash-$M.txt out/screen-$M.png --clobber

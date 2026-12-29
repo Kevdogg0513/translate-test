@@ -19,6 +19,8 @@ final class Sound: @unchecked Sendable {
     private var round = 0
     private var settled = Date.distantPast
     private var bumps = 0                                                           // how often iOS has stopped the engine in a row
+    private var tried = Date.distantPast
+    private var broken = false                                                      // the last attempt to only play failed
     private var plain = false                                                       // echo removal doesn't hold on this phone
     private var there = false                                                       // headphones are connected, whether or not the voice gets there
 
@@ -35,6 +37,13 @@ final class Sound: @unchecked Sendable {
             let at = Date()
             self?.queue.async { if let me = self { act(me, note, at) } }
         }
+    }
+
+    /// AVAudioEngine would end the app when the sound setup changes at the wrong moment, for example while headphones are connecting. Here that is an error like any other.
+    private func safely(_ act: () throws -> Void) throws {
+        var failed: Error?
+        if let text = guarded({ do { try act() } catch { failed = error } }) { throw Trouble(text: text) }
+        if let failed { throw failed }
     }
 
     // MARK: called by the page
@@ -62,16 +71,16 @@ final class Sound: @unchecked Sendable {
         played += data.count / 4
         #endif
         queue.async {
-            if !self.running { self.onlyPlay() }
+            if !self.recording, !self.running || !self.engine.isRunning { self.onlyPlay() }
             let n = data.count / 4
             guard self.running, n > 0, let buffer = AVAudioPCMBuffer(pcmFormat: self.voice, frameCapacity: AVAudioFrameCount(n)) else { return }
             buffer.frameLength = AVAudioFrameCount(n)
             data.withUnsafeBytes { raw in _ = memcpy(buffer.floatChannelData![0], raw.baseAddress!, n * 4) }
-            self.player.scheduleBuffer(buffer)
+            try? self.safely { self.player.scheduleBuffer(buffer) }
         }
     }
 
-    func clear() { queue.async { if self.running, self.engine.isRunning { self.player.stop(); self.player.play() } } }
+    func clear() { queue.async { if self.running, self.engine.isRunning { try? self.safely { self.player.stop(); self.player.play() } } } }
 
     func close() {
         queue.async {
@@ -91,7 +100,7 @@ final class Sound: @unchecked Sendable {
         stop()
         do {
             try setUp()
-            try run()
+            try safely(run)
             settled = Date()
             DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = true }
             tell("open", route(why))
@@ -171,26 +180,36 @@ final class Sound: @unchecked Sendable {
 
     /// Only the voice, without the microphone, for trying out voices.
     private func onlyPlay() {
+        if running || broken, Date().timeIntervalSince(tried) < 1 { return }         // it stopped by itself or doesn't start. Not again for every little piece of the voice
+        tried = Date()
+        broken = false
+        stop()
         do {
             try session.setCategory(.playback)
             try session.setActive(true)
-            engine = AVAudioEngine()
-            player = AVAudioPlayerNode()
-            engine.attach(player)
-            engine.connect(player, to: engine.mainMixerNode, format: voice)
-            engine.prepare()
-            try engine.start()
-            player.play()
+            try safely {
+                engine = AVAudioEngine()
+                player = AVAudioPlayerNode()
+                engine.attach(player)
+                engine.connect(player, to: engine.mainMixerNode, format: voice)
+                engine.prepare()
+                try engine.start()
+                player.play()
+            }
             running = true
-        } catch { tell("log", "voice didn’t start: \(error.localizedDescription)") }
+        } catch { broken = true; tell("log", "voice didn’t start: \((error as? Trouble)?.text ?? error.localizedDescription)") }
     }
 
     private func stop() {
         guard running else { return }
         running = false
-        if tapped { engine.inputNode.removeTap(onBus: 0); tapped = false }
-        player.stop()
-        engine.stop()
+        let heard = tapped
+        tapped = false
+        try? safely {
+            if heard { engine.inputNode.removeTap(onBus: 0) }
+            player.stop()
+            engine.stop()
+        }
     }
 
     // MARK: calls, Siri, headphones going in and out
@@ -224,10 +243,16 @@ final class Sound: @unchecked Sendable {
     }
 
     private func resume() -> Bool {
-        engine.inputNode.removeTap(onBus: 0)
-        tapped = false
-        do { try listen(); engine.prepare(); try engine.start() } catch { return false }
-        player.play()
+        do {
+            try safely {
+                engine.inputNode.removeTap(onBus: 0)
+                tapped = false
+                try listen()
+                engine.prepare()
+                try engine.start()
+                player.play()
+            }
+        } catch { return false }
         settled = Date()
         return true
     }
@@ -247,12 +272,13 @@ final class Sound: @unchecked Sendable {
         round += 1
         let mine = round
         tell("open", ["why": "test", "input": "iPhone Microphone", "inputType": "MicrophoneBuiltIn", "output": "AirPods Pro", "outputType": "BluetoothA2DPOutput", "rate": 48000, "delay": 160])
+        let feed = DispatchQueue(label: "test")
         func next(_ at: Int) {
             guard mine == self.round, at < all.count else { return }
             self.tell("pcm", all.subdata(in: at..<min(at + 6400, all.count)).base64EncodedString())
-            self.queue.asyncAfter(deadline: .now() + 0.1) { next(at + 6400) }
+            feed.asyncAfter(deadline: .now() + 0.1) { next(at + 6400) }
         }
-        queue.async { next(0) }
+        feed.async { next(0) }
         return true
     }
     #endif
