@@ -156,6 +156,7 @@
       <h3>Google key</h3>
       <input id="key2" class="field" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste your Google key" aria-label="Google key">
       <button id="save2" class="btn">Save and test</button>
+      <button id="copyKey" class="btn" hidden>Copy the key for the iPhone app</button>
       <div id="say2" class="say" role="status"></div>
       <p class="note">Stored on this phone only. Copy or replace it at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</p>
     </section>
@@ -219,7 +220,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.9';
+const VERSION = '1.9.1';
 const SR = 16000;                                   // Google wants 16 kHz mono PCM
 const HOST = 'generativelanguage.googleapis.com';
 const API = `https://${HOST}/v1beta/models/`;
@@ -1705,7 +1706,7 @@ for (const id of ['main2']) {
 function openSettings() {
   $('key2').value = cfg.key; $('topic').value = cfg.topic; $('names').value = cfg.names;
   $('main2').value = cfg.main; $('voice').value = cfg.voice; $('size').value = cfg.size; $('orig').value = cfg.orig;
-  $('test').disabled = $('tryVoice').disabled = !cfg.key || phase !== 'idle'; $('hear').disabled = !lastSound || lastSound.total < SR;
+  $('copyKey').hidden = !cfg.key || !!shell; $('test').disabled = $('tryVoice').disabled = !cfg.key || phase !== 'idle'; $('hear').disabled = !lastSound || lastSound.total < SR;
   if (!$('settings').open) $('settings').showModal();
 }
 $('gear').onclick = openSettings;
@@ -1739,6 +1740,7 @@ async function saveKey(raw, out) {
 }
 $('save1').onclick = () => saveKey($('key1').value, $('say1'));
 $('save2').onclick = () => saveKey($('key2').value, $('say2'));
+$('copyKey').onclick = async () => { let t = 'Copied. Paste it in the iPhone app'; try { await navigator.clipboard.writeText(cfg.key); } catch { t = 'Safari didn’t allow copying'; } $('copyKey').textContent = t; setTimeout(() => $('copyKey').textContent = 'Copy the key for the iPhone app', 3000); };      // the app has a memory of its own
 
 $('copy').onclick = async () => {
   const text = [...logLines, ...(ses ? [`still ${phase === 'on' ? 'listening' : 'finishing'} at ${(now() / 1000).toFixed(1)}`, ...ses.report()] : [])].join('\n');
