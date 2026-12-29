@@ -71,8 +71,8 @@
   #facts button { display:flex; align-items:center; gap:10px; min-width:0; text-align:left; padding:8px 12px; border:1px solid var(--line); border-radius:14px; background:#101418; }
   #facts svg { flex:none; color:var(--mid); } #facts small { display:block; font-size:12.5px; line-height:1.25; color:var(--dim); } #facts b { display:block; font-size:16px; line-height:1.3; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } #facts span { min-width:0; }
   #facts .off b { color:var(--dim); } #facts .warn b, #facts .warn svg { color:var(--amber); }
-  .pick { display:flex; gap:8px; margin-top:8px; } .pick button { flex:1; padding:13px 4px; border-radius:12px; border:1px solid var(--line); background:#1a1f25; font-weight:600; font-size:15px; }
-  .pick .is { background:var(--blue); border-color:var(--blue); color:#00131d; } .pick .want { border-color:var(--amber); color:var(--amber); }
+  #ways { display:grid; gap:8px; } #ways button { text-align:left; padding:12px 14px; border-radius:14px; border:1px solid var(--line); background:#141920; } #ways b { display:block; font-size:17px; } #ways span { display:block; margin-top:2px; font-size:14.5px; line-height:1.4; color:var(--mid); }
+  #ways .is { border-color:var(--blue); background:#0d2430; } #ways .is b { color:var(--blue); } #how .note { margin-top:12px; }
   #fix { border:1px solid var(--amber); border-radius:14px; padding:12px 14px 14px; margin:4px 0 16px; } #fix b { font-size:17px; } #fix p { color:var(--mid); margin:4px 0 0; } #fix ol { margin:8px 0 0; padding-left:22px; } #fix li { margin:5px 0; }
   #go { position:relative; overflow:hidden; width:100%; height:62px; border:0; border-radius:18px; background:var(--blue); color:#00131d; font-size:19px; font-weight:700; }
   #go span { position:relative; }
@@ -203,26 +203,23 @@
   </div>
 </dialog>
 
-<dialog id="how" aria-label="Sound">
+<dialog id="how" aria-label="How do you want to listen?">
   <div class="sheet">
-    <div class="bar"><h2 tabindex="-1" autofocus>Sound</h2><button class="done" id="howDone">Done</button></div>
-    <div id="fix" hidden><b></b><p></p><ol></ol><button id="howAgain" class="btn">Try again</button></div>
-    <section>
-      <h3>Microphone</h3>
-      <div class="pick" id="pickMic"><button value="phone">iPhone</button><button value="headset">AirPods</button></div>
-      <p class="note">The iPhone hears the people around you. AirPods filter out everybody but you.</p>
-    </section>
-    <section>
-      <h3>English voice</h3>
-      <div class="pick" id="pickVoice"><button value="on">AirPods</button><button value="always">iPhone speaker</button><button value="off">Off</button></div>
-      <p class="note">Blue is what’s really in use right now.</p>
-    </section>
+    <div class="bar"><h2 tabindex="-1" autofocus>How do you want to listen?</h2><button class="done" id="howDone">Done</button></div>
+    <div id="fix" hidden><b></b><ol><li>End any call.</li><li>Swipe up from the bottom edge, hold, and push Safari off the top.</li><li>Open the app again and tap Start.</li></ol></div>
+    <div id="ways">
+      <button value="read"><b>Read</b><span>The iPhone listens. Captions, no voice.</span></button>
+      <button value="ear"><b>Phone to your ear</b><span>The iPhone listens. The voice plays in its earpiece, like on a call.</span></button>
+      <button value="loud"><b>Out loud</b><span>The iPhone listens. The voice plays from its speaker.</span></button>
+      <button value="pods"><b>AirPods</b><span>The voice plays in your AirPods, but they also do the listening. They filter out other people, so this is far less accurate.</span></button>
+    </div>
+    <p class="note">The iPhone listening while the AirPods play isn’t possible in Safari.</p>
   </div>
 </dialog>
 
 <script>
 'use strict';
-const VERSION = '1.7';
+const VERSION = '1.8';
 const SR = 16000;                                   // Google wants 16 kHz mono PCM
 const HOST = 'generativelanguage.googleapis.com';
 const API = `https://${HOST}/v1beta/models/`;
@@ -258,10 +255,11 @@ const cfg = {
   topic: store.get('topic', ''),
   // Earlier versions kept "Name: other, forms"; only the name itself is useful now.
   names: store.get('names', store.get('gloss', '').split('\n').map(l => l.split(':')[0].trim()).filter(Boolean).join('\n')),
-  speak: store.get('speak', 'on'),                                                     // on = in headphones, always, off
+  // Four ways to listen. In Safari microphone and voice always move together: when the voice goes to the AirPods, their microphone comes along
+  // (his log of 29 December, 21:36). So there are no separate switches for the two, only pairs that exist.
+  way: ['read', 'ear', 'loud', 'pods'].includes(store.get('listen')) ? store.get('listen') : 'read',
   voice: store.get('voice3', store.get('voice2') === 'same' ? 'same' : 'Kore'),
   size: store.get('size', 'm'), orig: store.get('orig', 'on'),
-  mic: store.get('mic4', 'phone') === 'headset' ? 'headset' : 'phone',                  // a new name, so that a choice made while 1.4 contradicted itself doesn't linger
   main: store.get('main', 'auto'),                                                     // the language to expect most; any other one may come up
   pace: 1,                                                                             // how much faster than real time Google gets the sound, see Stretch. Its voice comes in real time anyway (his log of 29 December), so 1
 };
@@ -553,14 +551,14 @@ const isPhoneMic = d => /iphone|ipad|built-?in|internal/i.test(d.label), isHeadp
 const stopStream = s => s && s.getTracks().forEach(t => { t.onended = t.onmute = null; t.stop(); });
 
 class Mic {
-  constructor(h) { this.h = h; this.gen = 0; this.method = 'worklet'; this.sig = ''; this.lastOpen = 0; this.wanted = this.loud = false; this.id = this.kind = this.pods = ''; this.took = -1e9; this.alone = false; }
+  constructor(h) { this.h = h; this.gen = 0; this.method = 'worklet'; this.sig = ''; this.lastOpen = 0; this.wanted = false; this.id = this.kind = this.pods = ''; this.took = -1e9; this.alone = false; }
 
   // "iPhone" always means the iPhone's own microphone, picked by name: AirPods filter out everybody but their owner, and left to itself iOS takes them as soon
-  // as they are connected. alone: when only one microphone is in Safari's list, Safari takes any wish for "no preference" and leaves the choice to iOS. See Output.rescue.
+  // as they are connected. alone: when only one microphone is in Safari's list, Safari takes any wish for "no preference" and leaves the choice to iOS. See Output.
   plan(devs) {
     const ins = devs.filter(d => d.kind === 'audioinput'), other = ins.find(d => !isPhoneMic(d)), head = other || devs.find(d => d.kind === 'audiooutput' && d.deviceId !== 'default' && isHeadphone(d));
-    const want = cfg.mic === 'headset' ? other : head ? ins.find(isPhoneMic) : null;
-    return { id: want ? want.deviceId : '', label: want ? want.label : '', echo: cfg.speak === 'always' && (!head || this.loud), headset: !!head, pods: head ? head.label : '', alone: cfg.mic === 'phone' && !!head && !other };      // echo removal makes iPhones suppress distant voices, so it is only used when the voice plays out loud
+    const want = cfg.way === 'pods' ? other : head ? ins.find(isPhoneMic) : null;
+    return { id: want ? want.deviceId : '', label: want ? want.label : '', echo: cfg.way === 'loud', headset: !!head, pods: head ? head.label : '', alone: cfg.way !== 'pods' && !!head && !other };      // echo removal makes iPhones suppress distant voices, so it is only used when the voice plays out loud
   }
   names(devs) { return devs.filter(d => d.kind === 'audioinput').map(d => d.label).sort().join('|'); }
   async list() { return (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter(d => /^audio/.test(d.kind) && d.label); }
@@ -569,7 +567,7 @@ class Mic {
     const md = navigator.mediaDevices;
     if (!md || !md.getUserMedia) throw Object.assign(new Error('no microphone access in this browser'), { name: 'NotSupportedError' });
     const get = p => md.getUserMedia({ audio: { echoCancellation: p.echo, noiseSuppression: false, autoGainControl: true, ...(p.id ? { deviceId: { exact: p.id } } : p.guess ? { deviceId: { ideal: p.guess } } : {}) } });
-    let p = this.plan(await this.list()), s; if (!p.id && cfg.mic === 'phone') p.guess = store.get('mic.id', '');      // the names are hidden until the first access
+    let p = this.plan(await this.list()), s; if (!p.id && cfg.way !== 'pods') p.guess = store.get('mic.id', '');      // the names are hidden until the first access
     try { s = await get(p); } catch (e) { if (!p.id || e.name === 'NotAllowedError') throw e; s = await get({ ...p, id: '' }); }
     // Names of microphones are only visible once access is granted, so the first choice may need correcting.
     const devs = await this.list(), q = this.plan(devs), got = s.getAudioTracks()[0];
@@ -577,12 +575,12 @@ class Mic {
       stopStream(s);
       try { s = await get(q); } catch { s = await get({ ...q, id: '' }); }
     }
-    this.headset = q.headset; this.pods = q.pods || this.pods; this.alone = q.alone; this.echo = q.echo; this.id = q.id; this.want = q.label; this.sig = this.names(devs); if (cfg.mic === 'phone' && q.id) store.set('mic.id', q.id);
+    this.headset = q.headset; this.pods = q.pods || this.pods; this.alone = q.alone; this.echo = q.echo; this.id = q.id; this.want = q.label; this.sig = this.names(devs); if (cfg.way !== 'pods' && q.id) store.set('mic.id', q.id);
     const names = k => devs.filter(d => d.kind === k).map(d => d.label).join(', ') || '-', all = `in ${names('audioinput')} | out ${names('audiooutput')}`; if (all !== this.seen) log(`sound devices: ${this.seen = all}${q.alone ? ' (Safari doesn’t list the headphones’ microphone, so it ignores which one is wanted)' : ''}`);
     return s;
   }
   // The voice was switched on or off, or a setting changed: does that call for another microphone?
-  async again(why) { if (!this.stream) return; const p = this.plan(await this.list()); if (p.echo !== this.echo || p.id !== this.id) this.reopen(why); }
+  async again(why) { if (!this.stream) return false; const p = this.plan(await this.list()); if (p.echo === this.echo && p.id === this.id) return false; this.reopen(why); return true; }
 
   async open() {
     this.close(); this.wanted = true; this.mutedAt = 0; this.lastOpen = now();
@@ -595,7 +593,7 @@ class Mic {
   // only the sound engine is built anew, to fit the new one.
   async rewire() {
     const track = this.stream.getAudioTracks()[0]; log(`mic: ${this.label} → ${track.label}`);
-    if (cfg.mic === 'phone' && this.id && !this.alone && !isPhoneMic(track) && (this.h.onTaken() || now() - this.took > 20000)) { this.took = now(); return this.reopen('the iPhone’s microphone is wanted'); }
+    if (cfg.way !== 'pods' && this.id && !this.alone && !isPhoneMic(track) && now() - this.took > 20000) { this.took = now(); return this.reopen('the iPhone’s microphone is wanted'); }
     this.unwire(); this.lastOpen = now(); const gen = ++this.gen, p = this.plan(await this.list()); if (gen !== this.gen) return;
     if (p.echo !== this.echo || p.id !== this.id) return this.reopen('another microphone'); this.headset = p.headset;            // it may also be the AirPods that are gone
     try { await this.wire(gen); } catch (e) { log(`mic: ${e.name} ${e.message}`); this.reopen('another microphone'); }
@@ -689,7 +687,7 @@ class Mic {
   async compare(first = false) {
     const gen = this.gen, d = await this.list(), sig = this.names(d); if (gen !== this.gen) return;
     const p = this.plan(d); if (this.alone && p.headset && !p.alone) return this.reopen('Safari lists the headphones’ microphone now');
-    if ((first || sig === this.sig) && p.headset === this.headset) this.sig = sig; else { this.loud = false; this.reopen('headphones changed'); }
+    if ((first || sig === this.sig) && p.headset === this.headset) this.sig = sig; else this.reopen('headphones changed');
   }
   devicesChanged() {
     if (!this.stream) return; clearTimeout(this.later);
@@ -1305,12 +1303,6 @@ class Voice {
   }
   detach() { try { if (this.node) this.node.disconnect(); if (this.out) this.out.disconnect(); } catch {} this.ctx = this.node = this.out = this.rs = null; }
   lag() { const t = this.ctx && this.ctx.outputLatency; return t ? `${Math.round(t * 1000)} ms` : '?'; }                 // to the ear. Bluetooth takes far longer than the iPhone's own speaker, so this tells something about the way as well
-  // Nine rising notes in one second: pleasant to hear, and easy to recognise for the microphone.
-  chime() {
-    if (!this.node) return false; const c = this.ctx, r = c.sampleRate, b = c.createBuffer(1, Math.round(1.15 * r), r), x = b.getChannelData(0);
-    [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568].forEach((f, k) => { const from = Math.round(k * 0.095 * r); for (let i = 0; i < 0.35 * r && from + i < x.length; i++) { const t = i / r, e = Math.min(1, t / 0.004) * Math.exp(-t / 0.09); for (let h = 1; h < 6; h++) x[from + i] += 0.16 * e * Math.sin(2 * Math.PI * f * h * t) / h; } });
-    const n = c.createBufferSource(); n.buffer = b; n.connect(this.out); n.start(); return true;
-  }
 
   // pace: how much faster than real time this voice arrives, and so has to be played
   play(part, pace = 1) {
@@ -1328,134 +1320,73 @@ class Voice {
   async report() { const s = await this.stat(); if (s && this.parts) log(`voice: ${this.secs.toFixed(1)} s in ${this.parts} pieces, longest wait ${Math.round(this.late)} ms, on average ${(s.lag / Math.max(1, s.n)).toFixed(2)} s in hand (most ${s.most.toFixed(1)}), speed up to ${s.top.toFixed(2)}, pauses cut ${s.trimmed.toFixed(1)} s, skipped ${s.skipped.toFixed(1)} s, gaps ${s.gaps}`); }
 }
 
-// ───────────────────────── the voice into the AirPods ─────────────────────────
-// While an iPhone records with its own microphone, it plays everything out loud, AirPods or not. A page may ask for another output, and that holds for all
-// its sound. But the outputs stay hidden until the microphone is open, only a tap may choose one, and nobody tells the page where the sound really comes out.
-// So the app asks, plays a short chime and listens whether the iPhone itself plays it.
-const SILENT = 'data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==', WAYS = ['pods', 'receiver'];
-const tooLoud = r => r.score > 14 && r.share > 0.15, about = r => `likeness ${r.score.toFixed(0)}, ${r.delay.toFixed(0)} ms later, ${Math.round(r.share * 100)} % of the sound`;
+// ───────────────────────── where the sound comes out ─────────────────────────
+// A page may ask for another output, and that holds for all its sound. On an iPhone the microphone follows: loudspeaker and earpiece bring the iPhone's own,
+// the AirPods bring theirs. The outputs stay hidden until the microphone is open, and only a tap may choose one.
+const SILENT = 'data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
 class Output {
-  constructor() { this.known = store.get('out', ''); this.asked = ''; this.spare = []; this.reset(); this.prepare(); }
-  reset() { this.state = this.way = this.why = ''; this.tried = []; this.lost = 0; this.sure = this.fresh = false; this.run = this.hand = this.job = this.moved = this.hiss = null; this.pulls = 0; this.force = false; }
+  constructor() { this.asked = ''; this.spare = []; this.reset(); this.prepare(); }
+  reset() { this.state = ''; this.tries = 0; this.run = this.hand = this.job = null; }                 // state: busy, ready, tap = needs one, stuck
   prepare() { try { while (this.spare.length < 3) { const a = new Audio(SILENT); a.preload = 'auto'; a.load(); this.spare.push(a); } } catch {} }
-  needed() { return (phase === 'on' || phase === 'starting') && cfg.speak === 'on' && mic.headset && mic.kind === 'phone'; }
-  learn(way) { this.known = way; store.set('out', way); }
 
-  // A tap stays valid across a request to the network, for ten seconds at most. Kept alive like that, one tap on Start is enough: the app can still choose
-  // an output once the microphone is open, and try the second way if the first one fails.
+  // A tap stays valid across a request to the network, for ten seconds at most. Kept alive like that, one tap on Start is enough to choose an output once the
+  // microphone is open.
   hold() {
     let n = 0; const hand = this.hand = {}, t0 = now(), go = () => {
       if (this.hand !== hand || phase === 'idle') return; const job = this.job; this.job = null; if (job) job();
-      if (now() - t0 < 9000 && ++n < 100 && !['ready', 'failed', 'restart', 'stuck'].includes(this.state)) { fetch(`version.json?${Date.now()}`, { cache: 'no-store' }).then(go, go); return; }
-      this.hand = null; if (this.job) { this.state = this.state === 'pull' ? 'pullask' : 'ask'; screen(); }
+      if (now() - t0 < 9000 && ++n < 100) { fetch(`version.json?${Date.now()}`, { cache: 'no-store' }).then(go, go); return; }
+      this.hand = null; if (this.job) { this.state = 'tap'; screen(); }
     };
     go();
   }
-  begin() { this.reset(); if (cfg.mic === 'phone' || (cfg.speak === 'on' && this.known !== 'none')) this.hold(); }      // Start was tapped
-  opened() {                                                                                           // the microphone is open, or open again
-    if (this.wrong()) return this.asked && this.asked !== 'speaker' && ['gone', 'ready', 'checking'].includes(this.state) ? this.fail('mic', 'the AirPods’ microphone came along again') : this.rescue();
-    if (this.state === 'pull' || this.state === 'pullask' || this.state === 'stuck') { this.job = null; this.state = ''; }
-    if (!this.needed()) { if (!mic.headset) { this.hand = this.job = null; if (this.state === 'ready') this.state = 'gone'; } return screen(); }
-    if (mic.alone && !this.force) { this.hand = this.job = null; this.state = 'restart'; return screen(); }
-    if (['checking', 'ready', 'failed'].includes(this.state)) return;
-    if (this.known === 'none') { this.state = 'failed'; return screen(); }
-    if (this.state === 'gone') return this.check();                                                    // the AirPods are back, and the choice may still hold
-    this.next();
+  begin() { this.reset(); this.hold(); }                                                               // Start was tapped, or another way to listen
+  wrong() { return cfg.way !== 'pods' && mic.headset && mic.kind === 'headset'; }                      // the AirPods record although the iPhone should
+  // Which output has to be asked for now? None, as long as everything is where it belongs.
+  missing() {
+    if (cfg.way === 'pods') return mic.headset && mic.kind === 'phone' && this.asked ? 'pods' : '';
+    if (this.wrong()) return 'speaker';                                                                // brings the iPhone's microphone back
+    return cfg.way === 'ear' ? (this.asked === 'ear' ? '' : 'ear') : this.asked && this.asked !== 'speaker' ? 'speaker' : '';
   }
-  // The AirPods record although the iPhone should. With several microphones in its list Safari takes the one that is asked for. With the iPhone's alone in it,
-  // iOS decides. But whoever chooses the iPhone's loudspeaker gets its microphone as well.
-  wrong() { return cfg.mic === 'phone' && mic.headset && mic.kind === 'headset'; }
-  rescue() {
-    if (this.pulls > 2) { this.job = null; this.state = 'stuck'; return screen(); }
-    this.job = () => this.pull(); this.state = this.hand ? 'pull' : 'pullask'; screen();
+  // The microphone is open, or open again.
+  opened() {
+    const which = this.missing(); if (!which) { this.hand = this.job = null; this.state = 'ready'; return screen(); }
+    if (this.state === 'busy') return; if (this.tries > 3) { this.hand = this.job = null; this.state = 'stuck'; return screen(); }
+    this.job = () => this.choose(which); this.state = this.hand ? 'busy' : 'tap'; screen();
   }
-  pull() {
-    const run = this.run = {}, el = this.spare.shift(), other = this.spare[0]; this.pulls++; this.state = 'pull'; screen(); const over = why => { if (this.run !== run || this.state !== 'pull') return; log(`mic: ${why}`); this.state = 'stuck'; screen(); };
-    if (!el || !el.setSinkId) return over('this browser can’t choose an output');
-    el.play().catch(() => {});
-    navigator.mediaDevices.enumerateDevices().then(devs => {
-      const outs = devs.filter(d => d.kind === 'audiooutput' && d.deviceId !== 'default'), d = outs.find(d => /speaker/i.test(d.label)), away = this.asked === 'speaker' && outs.find(x => x !== d); if (!d) throw new Error('no loudspeaker offered');
-      if (away && other) other.setSinkId(away.deviceId).catch(() => {}); return el.setSinkId(d.deviceId);
-    }).then(() => { this.prepare(); this.asked = 'speaker'; log('mic: asked for the iPhone’s loudspeaker, to get its microphone'); setTimeout(() => over('the AirPods keep the microphone'), 3500); },
-      e => { this.prepare(); if (e.name !== 'NotAllowedError') return over(`${e.name} ${e.message}`); if (this.run === run) { this.hand = null; this.pulls--; this.rescue(); } });
-  }
-  // The button on the screen.
-  tap() {
-    if (['failed', 'restart', 'stuck'].includes(this.state)) return showHow(); if (this.state === 'checking' || this.hand) return;
-    if (this.wrong()) { this.job = () => this.pull(); this.state = 'pull'; return this.hold(); }
-    if (this.state === 'ready') { log(`voice: no chime in the AirPods (${this.way})`); this.tried.push(this.way); if (this.known === this.way) this.learn(''); this.why = 'quiet'; }
-    this.next(true);
-  }
-  // From the start, with the chime in any case.
-  again() { this.reset(); if (this.known === 'none') this.learn(''); this.fresh = this.force = true; if (this.wrong()) this.tap(); else this.next(true); }
-  next(tapped) {
-    const way = [this.known, ...WAYS].find(w => WAYS.includes(w) && !this.tried.includes(w)); if (!way) return this.give();
-    this.job = () => this.choose(way); this.state = tapped || this.hand ? 'wait' : 'ask'; if (tapped) this.hold(); screen();
-  }
-  give() { this.state = 'failed'; this.hand = this.job = null; this.learn('none'); this.undo(); log('voice: no way into the AirPods found'); screen(); }
+  tap() { if (this.state === 'tap') { this.state = ''; this.hold(); this.opened(); } else showHow(); }
 
-  find(way, devs) {
-    const outs = devs.filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default'), names = devs.filter(d => d.kind === 'audioinput' && d.label && !isPhoneMic(d)).map(d => d.label);
-    return way === 'pods' ? outs.find(d => names.includes(d.label)) || outs.find(isHeadphone) : outs.find(d => /receiver|earpiece/i.test(d.label));
-  }
-  choose(way) {
-    const run = this.run = {}, el = this.spare.shift(), other = this.spare[0]; this.job = null; this.lag = voice.lag(); this.state = 'checking'; screen();
-    if (!el || !el.setSinkId) { log('voice: this browser can’t choose an output'); return this.give(); }
+  choose(which) {
+    const run = this.run = {}, el = this.spare.shift(), other = this.spare[0], stop = why => { log(`sound: ${which}: ${why}`); this.hand = this.job = null; this.state = 'stuck'; screen(); }; this.tries++; this.state = 'busy'; screen();
+    if (!el || !el.setSinkId) return stop('this browser can’t choose an output');
     el.play().catch(() => {});
     navigator.mediaDevices.enumerateDevices().then(devs => {
-      const d = this.find(way, devs); if (!d) throw new Error('not offered');
-      const rest = devs.filter(x => x.kind === 'audiooutput' && x.deviceId !== 'default' && x !== d), away = this.asked === way && (rest.find(x => /speaker/i.test(x.label)) || rest[0]);
-      if (away && other) other.setSinkId(away.deviceId).catch(() => {});                               // asking for the same output again has no effect without a detour
+      const outs = devs.filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default'), own = outs.filter(d => /speaker|receiver|earpiece/i.test(d.label));
+      const d = which === 'pods' ? outs.find(isHeadphone) : own.find(d => /speaker/i.test(d.label) === (which === 'speaker')); if (!d) throw new Error('not offered');
+      const away = this.asked === which && own.find(x => x !== d); if (away && other) other.setSinkId(away.deviceId).catch(() => {});      // asking for the same output again has no effect without a detour
       return el.setSinkId(d.deviceId).then(() => d.label);
-    }).then(label => {
-      if (this.run !== run) return; this.prepare(); this.asked = this.way = way; log(`voice: asked for the output ${label}`);
-      if (way === this.known && !this.fresh) { this.state = 'ready'; this.sure = true; screen(); } else this.check();
+    }).then(async label => {
+      this.prepare(); this.asked = which; log(`sound: asked for the output ${label}`);
+      // The microphone follows within about a second. The app is told its new name and builds its sound engine anew, see Mic.rewire.
+      for (const t = now(), done = () => which === 'pods' ? mic.kind === 'headset' : !this.wrong(); now() - t < 4000;) { await sleep(100); if (this.run !== run || phase === 'idle') return; if (done()) break; }
+      this.state = ''; this.opened();
     }, e => {
-      if (this.run !== run) return; this.prepare(); log(`voice: output ${way}: ${e.name} ${e.message}`);
-      if (e.name === 'NotAllowedError') this.hand = null; else this.tried.push(way);                   // the tap on Start was no longer valid
-      this.next();
+      this.prepare(); if (this.run !== run) return; if (e.name !== 'NotAllowedError') return stop(`${e.name} ${e.message}`);
+      this.hand = null; this.tries--; this.state = ''; this.opened();                                 // the tap on Start was no longer valid
     });
   }
-
-  async check() {
-    const run = this.run = {}, before = treble.level(), lag = this.lag, going = () => this.run === run && (phase === 'on' || phase === 'starting') && mic.headset; this.state = 'checking'; screen();
-    await sleep(500); if (!going()) return;                                                            // the iPhone needs a moment to switch
-    treble.clear(); echo.reset(); this.heard = []; if (!voice.chime()) { this.state = ''; return; }
-    for (const t = now(); now() - t < (this.heard.length ? 3500 : 6000) && this.heard.length < 2 && !this.heard.some(q => q.score > 14);) { await sleep(80); if (!going()) return; }
-    const after = treble.level(), best = this.heard.sort((a, b) => b.score - a.score)[0], db = x => x === null ? '?' : x.toFixed(0), tell = `${best ? about(best) : 'not measured'}, above 13 kHz ${db(before)} → ${db(after)} dB, output delay ${lag} → ${voice.lag()}`;
-    echo.reset();
-    this.hiss ??= before;                                                                              // how this iPhone's own microphone sounds up there
-    if (this.hiss !== null && after !== null && this.hiss > -112 && after < -120) return this.fail('mic', `takes the iPhone's microphone away (${tell})`);
-    // The microphone knows the chime very well, so a much weaker echo is enough here than in the middle of a conversation, even that of the earpiece.
-    if (best && (best.score > 14 || (this.heard[1] && this.heard[1].score > 9 && Math.abs(this.heard[1].delay - best.delay) < 3))) return this.fail('loud', `the iPhone plays it out loud (${tell})`);
-    log(`voice: ${this.way} works as far as the microphone can tell (${tell})`); this.learn(this.way); this.state = 'ready'; this.sure = this.fresh = false; screen();
-    setTimeout(() => { if (this.run === run) { this.sure = true; screen(); } }, 15000);
-  }
-  fail(why, text) {
-    log(`voice: ${this.way}: ${text}`); this.run = null; this.why = why;
-    const once = why === 'mic' && this.moved !== this.way;                                             // microphone and voice went to the AirPods together: asked for again, the iPhone's microphone may come back alone
-    if (once) this.moved = this.way; else { this.tried.push(this.way); if (this.known === this.way) this.learn(''); this.undo(); }
-    if (why === 'mic') { this.state = once ? 'gone' : 'back'; screen(); setTimeout(() => mic.reopen('the iPhone’s microphone again'), 50); } else this.next();       // goes on when that microphone is open, see opened()
-  }
-  taken() { if (!this.asked || this.asked === 'speaker' || !this.way || !['checking', 'ready'].includes(this.state)) return false; this.fail('mic', 'the AirPods’ microphone came along'); return true; }
-  // In the middle of a session the voice comes out of the iPhone.
-  leaked() { voice.clear(); this.run = null; this.why = 'loud'; this.fresh = true; if (++this.lost > 2) this.tried.push(this.way); this.next(); }
-  // Back to the usual output, for which no tap is needed: a stream that starts to play there takes all other sound along.
-  undo() { this.asked = ''; try { const a = new Audio(); a.srcObject = voice.ctx.createMediaStreamDestination().stream; a.play().catch(() => {}); setTimeout(() => { a.srcObject = null; }, 1500); } catch {} }
   // What he has to know or do right now, if anything.
   text() {
     if (phase !== 'on') return ''; const s = this.state;
-    if (this.wrong()) return s === 'pullask' ? 'Your AirPods are listening. Tap to switch to the iPhone' : s === 'stuck' ? 'Your AirPods are listening, not the iPhone. Fix it' : 'Switching to the iPhone’s microphone…';
-    if (!this.needed()) return '';
-    return s === 'restart' ? 'Voice silent. How to get it in your AirPods' : ['wait', 'checking', 'back', 'gone'].includes(s) ? 'Testing the voice in your AirPods…' : s === 'failed' ? 'No voice in your AirPods. Why?' : s === 'ready' ? (this.sure ? '' : 'No chime in your AirPods? Tap here')
-      : s !== 'ask' ? '' : { loud: 'That came out of the iPhone. Tap to try again', mic: 'That changed the microphone. Tap to try again', quiet: 'Tap to try another way' }[this.why] || 'Tap to hear the voice in your AirPods';
+    if (this.wrong()) return s === 'tap' ? 'Your AirPods are listening. Tap to switch to the iPhone' : s === 'stuck' ? 'Your AirPods are listening, not the iPhone. Fix it' : 'Switching to the iPhone’s microphone…';
+    if (cfg.way === 'pods' && !mic.headset) return 'No headphones connected. Choose another way';
+    return cfg.way !== 'ear' ? '' : s === 'tap' ? 'Tap to hear the voice in the earpiece' : s === 'stuck' ? 'No voice in the earpiece. Why?' : '';
   }
 }
 
 // ───────────────────────── the session: microphone → live translation → captions ─────────────────────────
 const cap = new Captions(), voice = new Voice();
 let ses = null, lastSound = null, wake = null;
-const speaks = () => cfg.speak === 'always' || (cfg.speak === 'on' && mic.headset && (mic.kind === 'headset' || out.state === 'ready'));     // without headphones the voice would talk over the people
+const speaks = () => cfg.way === 'loud' || (cfg.way === 'pods' && mic.headset && mic.kind === 'headset') || (cfg.way === 'ear' && out.asked === 'ear' && !out.wrong());     // anywhere else the voice would talk over the people
 
 class Session {
   constructor(key) {
@@ -1562,20 +1493,13 @@ let note = null;                                                                
 
 // Which microphone records and where the voice comes out. While the app is running this is what really happens, and never just what was chosen.
 function facts() {
-  const on = phase === 'on', pods = mic.pods || 'AirPods', s = out.state, mine = cfg.mic === 'phone', hs = mic.kind === 'headset';
-  const m = phase === 'starting' ? ['Starting…', 'off'] : !on ? [mine ? 'iPhone' : pods, ''] : mic.reopening ? ['Switching…', 'off'] : [hs ? pods : 'iPhone', hs === mine ? 'warn' : ''];
-  const v = cfg.speak === 'off' ? ['Off', 'off'] : phase === 'starting' ? ['Starting…', 'off'] : !on ? [cfg.speak === 'always' ? 'iPhone speaker' : pods, ''] : cfg.speak === 'always' ? [hs ? pods : 'iPhone speaker', ''] : !mic.headset ? ['No headphones', 'off']
-    : hs || s === 'ready' ? [pods, ''] : ['ask', 'failed', 'restart', 'stuck'].includes(s) ? ['Silent', 'warn'] : ['Testing…', 'off'];
+  const on = phase === 'on', pods = mic.pods || 'AirPods', mine = cfg.way !== 'pods', hs = mic.kind === 'headset', wait = phase === 'starting' ? 'Starting…' : on && (mic.reopening || out.state === 'busy') ? 'Switching…' : '';
+  const m = wait ? [wait, 'off'] : !on ? [mine ? 'iPhone' : pods, ''] : [hs ? pods : 'iPhone', hs === mine ? 'warn' : ''];
+  const v = cfg.way === 'read' ? ['Off', 'off'] : wait ? [wait, 'off'] : on && !speaks() ? ['Silent', 'warn'] : [{ ear: 'Earpiece', loud: on && hs ? pods : 'iPhone speaker', pods }[cfg.way], ''];
   const put = (id, [text, cls]) => { const e = $(id), b = e.querySelector('b'); if (b.textContent !== text) b.textContent = text; if (e.className !== cls) e.className = cls; }; put('micFact', m); put('voiceFact', v);
   if (!$('how').open) return;
-  // Blue: in use. Amber: wanted, but not in use.
-  const mark = (id, is, want) => { for (const b of $(id).children) b.className = b.value === is ? 'is' : b.value === want ? 'want' : ''; };
-  mark('pickMic', on ? (hs && mic.headset ? 'headset' : 'phone') : cfg.mic, cfg.mic); mark('pickVoice', !on || cfg.speak !== 'on' || speaks() ? cfg.speak : '', cfg.speak);
-  const fix = { restart: ['Safari has lost sight of your AirPods', 'This can happen when it was opened during a call. The iPhone is listening and the captions are right, but the voice can’t get to your AirPods until Safari has been restarted.', true],
-    stuck: ['Your AirPods took the microphone', 'iOS gives it to them although the app wants the iPhone’s. They filter out other people, so the translation gets worse.', true],
-    failed: ['No voice in your AirPods', 'While the iPhone listens with its own microphone, Safari plays all sound through the iPhone’s speaker, and none of the ways around that worked. So the voice stays silent. The captions go on as before.', false] }[on && (out.wrong() || out.needed()) ? s : ''];
-  $('fix').hidden = !fix; if (!fix || $('fix').dataset.for === s) return; $('fix').dataset.for = s;
-  $('fix').querySelector('b').textContent = fix[0]; $('fix').querySelector('p').textContent = fix[1]; $('fix').querySelector('ol').replaceChildren(...(fix[2] ? ['End any call.', `Swipe up from the bottom edge, hold, and push ${navigator.standalone ? 'this app' : 'Safari'} off the top.`, 'Open the app again and tap Start.'] : []).map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
+  for (const b of $('ways').children) b.className = b.value === cfg.way ? 'is' : '';
+  const stuck = on && out.state === 'stuck'; $('fix').hidden = !stuck; if (stuck) $('fix').querySelector('b').textContent = out.wrong() ? 'Your AirPods took the microphone' : 'Safari doesn’t offer the earpiece right now';
 }
 
 function status() {
@@ -1601,13 +1525,14 @@ function status() {
 function screen() {
   const v = cap.view(), empty = !v.lines.length && !v.soon, on = phase === 'on' || phase === 'starting';
   $('hintText').textContent = on ? 'Listening…' : 'Tap Start and point the phone at whoever is talking.';
-  $('hintMore').textContent = on ? 'The translation appears here about two seconds after somebody speaks.' : 'Any language is recognised by itself. English is left alone.';
+  $('hintMore').textContent = on ? cfg.way === 'ear' ? 'Hold the phone to your ear, like on a call.' : 'The translation appears here about two seconds after somebody speaks.' : 'Any language is recognised by itself. English is left alone.';
   $('view').className = [cfg.size, cfg.orig === 'off' ? 'plain' : '', empty ? 'void' : '', phase === 'idle' || !cap.stick ? 'browse' : ''].join(' ').trim();
   $('setup').hidden = !!cfg.key || !empty; $('hint').hidden = !cfg.key || !empty;
   $('goText').textContent = { idle: 'Start listening', starting: 'Starting…', on: 'Stop', ending: 'Finishing…' }[phase];
   $('go').classList.toggle('on', phase === 'on' || phase === 'ending');
   $('go').disabled = !cfg.key || phase === 'starting' || phase === 'ending' || testing;
   const say = out.text();
+  $('gear').style.visibility = phase === 'on' && cfg.way === 'ear' ? 'hidden' : '';      // an ear on the screen shouldn't open the settings
   $('route').hidden = !say; $('route').firstChild.textContent = say; $('route').classList.toggle('still', say.endsWith('…'));
   status();
 }
@@ -1631,29 +1556,24 @@ const mic = new Mic({
   onOpen: tap => { if (tap && voice.out) voice.out.connect(tap, 0, 1); screen(); out.opened(); },
   onSamples: x => ses && ses.samples(x),
   onBoth: (x, own, rate) => { treble.push(x, rate); if (phase === 'on' && voice.node) route(echo.push(x, own, rate)); },
-  onTaken: () => out.taken(),
   onPaused: p => { if (ses && ses.paused !== p) { ses.paused = p; log(p ? 'mic: paused' : 'mic: running'); status(); } },
   onLost: e => { note = e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in iPhone Settings, Apps, Safari' : 'The microphone stopped. Tap Start again'; stop(true); },
 });
 
-// The voice belongs in the headphones. When the microphone hears it, the iPhone is playing it out loud instead: silence it at once.
+// Does the microphone hear the voice? Only for the log: it tells where the sound really came out.
 const echo = new Echo(), treble = new Treble(), out = new Output(); let heardAs = '', clean = 0;
 function route(r) {
   if (!r || mic.echo) return;
-  if (out.state === 'checking') { if (out.heard) out.heard.push(r); return; }
-  const as = tooLoud(r) ? 'loud' : r.score < 12 && r.share < 0.1 ? 'fine' : ''; clean = as === 'fine' ? clean + 1 : 0; echo.pause = clean > 5 ? 4000 : 1000;
-  if (as && as !== heardAs) { heardAs = as; log(`voice: ${as === 'loud' ? 'comes out of the iPhone, the microphone hears it' : 'not heard by the microphone'} (${about(r)})`); }
-  if (as !== 'loud') return;
-  if (cfg.speak === 'always') { if (!mic.loud) { mic.loud = true; mic.again('the voice plays out loud'); } }                 // wanted, but then its echo has to be removed
-  else if (out.state === 'ready') out.leaked();
+  const as = r.score > 14 && r.share > 0.15 ? 'loud' : r.score < 12 && r.share < 0.1 ? 'fine' : ''; clean = as === 'fine' ? clean + 1 : 0; echo.pause = clean > 5 ? 4000 : 1000;
+  if (as && as !== heardAs) { heardAs = as; log(`voice: ${as === 'loud' ? 'comes out of the iPhone, the microphone hears it' : 'not heard by the microphone'} (likeness ${r.score.toFixed(0)}, ${r.delay.toFixed(0)} ms later, ${Math.round(r.share * 100)} % of the sound)`); }
 }
 
 async function keepAwake() { try { if (!wake || wake.released) wake = await navigator.wakeLock.request('screen'); } catch {} }
 
 async function start() {
   if (phase !== 'idle' || !cfg.key || testing) return;
-  note = null; mic.loud = false; phase = 'starting'; out.begin(); cap.stick = true; cap.aim = null; screen(); keepAwake();
-  log(`start v${VERSION}, names ${nameList().length}, wanted: microphone ${cfg.mic}, voice ${cfg.speak}`);
+  note = null; phase = 'starting'; out.begin(); cap.stick = true; cap.aim = null; screen(); keepAwake();
+  log(`start v${VERSION}, names ${nameList().length}, way to listen: ${cfg.way}`);
   const mine = ses = new Session(cfg.key);                                            // connects while the microphone opens
   try { await mic.open(); }
   catch (e) {
@@ -1705,21 +1625,15 @@ window.addEventListener('error', e => log(`error: ${e.message} (${(e.filename ||
 window.addEventListener('unhandledrejection', e => log(`error: ${(e.reason && e.reason.message) || e.reason}`));
 
 // ───────────────────────── microphone and voice: the only place to change them ─────────────────────────
-function showHow() { $('settings').close(); if (!$('how').open) $('how').showModal(); delete $('fix').dataset.for; facts(); }
+function showHow() { $('settings').close(); if (!$('how').open) $('how').showModal(); facts(); }
 $('micFact').onclick = $('voiceFact').onclick = showHow;
 $('route').onclick = () => out.tap();
 $('howDone').onclick = () => $('how').close();
 $('how').addEventListener('click', e => { if (e.target === $('how')) $('how').close(); });
-$('howAgain').onclick = () => { $('how').close(); out.again(); };
-$('pickMic').onclick = e => {
-  const v = e.target.value; if (!v) return; const same = cfg.mic === v; cfg.mic = v; store.set('mic4', v);
-  if (phase === 'on' && !(same && (v === 'headset') === (mic.kind === 'headset'))) { out.begin(); if (v === 'headset') { out.hand = null; out.undo(); } mic.reopen(`${v === 'phone' ? 'the iPhone’s' : 'the AirPods’'} microphone was chosen`); }
-  screen();
-};
-$('pickVoice').onclick = e => {
-  const v = e.target.value; if (!v) return; const same = cfg.speak === v; cfg.speak = v; store.set('speak', v); if (!speaks()) voice.clear(); if (v === 'always') mic.loud = true;
-  if (phase === 'on' && !(same && speaks())) { mic.again('voice switched'); if (out.needed()) out.again(); }
-  screen();
+$('ways').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; const same = cfg.way === b.value; cfg.way = b.value; store.set('listen', cfg.way); if (!speaks()) voice.clear();
+  if (phase === 'on' && (!same || out.state !== 'ready')) { log(`way to listen: ${cfg.way}`); out.begin(); mic.again('another way to listen').then(on => on || out.opened()); }
+  screen(); setTimeout(() => $('how').close(), 220);                                                      // long enough to see the choice
 };
 
 // ───────────────────────── settings ─────────────────────────
