@@ -208,7 +208,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.5';
+const VERSION = '1.5.1';
 const SR = 16000;                                   // Google wants 16 kHz mono PCM
 const HOST = 'generativelanguage.googleapis.com';
 const API = `https://${HOST}/v1beta/models/`;
@@ -247,7 +247,7 @@ const cfg = {
   speak: store.get('speak', 'on'),                                                     // on = in headphones, always, off
   voice: store.get('voice3', store.get('voice2') === 'same' ? 'same' : 'Kore'),
   size: store.get('size', 'm'), orig: store.get('orig', 'on'),
-  mic: store.get('mic3', 'phone') === 'headset' ? 'headset' : 'phone',
+  mic: store.get('mic4', 'phone') === 'headset' ? 'headset' : 'phone',                  // a new name, so that a choice made while 1.4 contradicted itself doesn't linger
   main: store.get('main', 'auto'),                                                     // the language to expect most; any other one may come up
   pace: 1,                                                                             // how much faster than real time Google gets the sound, see Stretch. Its voice comes in real time anyway (his log of 29 December), so 1
 };
@@ -1542,7 +1542,7 @@ function showHow() {
 }
 $('howDone').onclick = () => $('how').close();
 $('how').addEventListener('click', e => { if (e.target === $('how')) $('how').close(); });
-$('howPods').onclick = () => { $('how').close(); cfg.mic = 'headset'; store.set('mic3', cfg.mic); mic.again('AirPods wanted'); };
+$('howPods').onclick = () => { $('how').close(); cfg.mic = 'headset'; store.set('mic4', cfg.mic); mic.again('AirPods wanted'); };
 $('howAloud').onclick = () => { $('how').close(); cfg.speak = 'always'; store.set('speak', cfg.speak); mic.loud = true; mic.again('voice out loud wanted'); };
 
 // ───────────────────────── settings ─────────────────────────
@@ -1564,7 +1564,7 @@ $('settings').addEventListener('close', () => {
   const next = { main: $('main2').value, topic: $('topic').value.trim(), names: $('names').value.trim(), speak: $('speak').value, voice: $('voice').value, mic: $('mic').value, size: $('size').value, orig: $('orig').value };
   const changed = k => next[k] !== cfg[k], reconnect = ['main', 'topic', 'names', 'voice'].some(changed), remic = changed('mic') || changed('speak');
   Object.assign(cfg, next);
-  store.set('main', cfg.main); store.set('topic', cfg.topic); store.set('names', cfg.names); store.set('speak', cfg.speak); store.set('voice3', cfg.voice); store.set('size', cfg.size); store.set('orig', cfg.orig); store.set('mic3', cfg.mic);
+  store.set('main', cfg.main); store.set('topic', cfg.topic); store.set('names', cfg.names); store.set('speak', cfg.speak); store.set('voice3', cfg.voice); store.set('size', cfg.size); store.set('orig', cfg.orig); store.set('mic4', cfg.mic);
   if (!speaks()) voice.clear();
   if (reconnect) { profileAt = 0; if (ses && phase === 'on') { ses.live.renewed = -1e9; ses.live.renew('settings changed', true); } }
   if (remic && ses && phase === 'on') mic.again('settings changed');
