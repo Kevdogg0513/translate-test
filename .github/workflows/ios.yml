@@ -82,6 +82,9 @@ jobs:
           (xcrun simctl launch --console-pty $id $APP >> $t 2>&1 &)
           for i in $(seq 1 100); do sleep 1; grep -q "PAGE END" $t && break; done
           xcrun simctl io $id screenshot out/screen-$M.png; xcrun simctl terminate $id $APP
+          echo "--- pictures" >> $t; export SIMCTL_CHILD_TEST_JS=$PWD/test/look.js
+          (xcrun simctl launch --console-pty $id $APP >> $t 2>&1 &)
+          for n in 1 2 3 4; do for i in $(seq 1 60); do grep -q "PAGE SHOT $n" $t && break; sleep 0.5; done; sleep 0.5; xcrun simctl io $id screenshot out/look$n-$M.png; done; sleep 3; xcrun simctl terminate $id $APP; sleep 1
           export SIMCTL_CHILD_TEST_JS=$PWD/test/copy.js; unset SIMCTL_CHILD_TEST_PCM
           for there in https://kevdogg0513.github.io:81/ https://kevdogg0513.github.io/not-there/; do
             echo "--- instead of the page: $there" >> $t; export SIMCTL_CHILD_TEST_HOME=$there; n=$(grep -c "copy .* END" $t)
@@ -89,4 +92,4 @@ jobs:
             for i in $(seq 1 40); do sleep 1; [ $(grep -c "copy .* END" $t) -gt $n ] && break; done; xcrun simctl io $id screenshot out/copy-$M.png; xcrun simctl terminate $id $APP; sleep 2
           done; date >> $t
           cat ~/Library/Logs/DiagnosticReports/Translate*.ips > crash.txt 2>/dev/null; [ -s crash.txt ] && cp crash.txt out/crash-$M.txt
-          gh release upload app $t out/screen-$M.png out/copy-$M.png $(ls out/crash-$M.txt 2>/dev/null) --clobber
+          gh release upload app $t out/look?-$M.png out/screen-$M.png out/copy-$M.png $(ls out/crash-$M.txt 2>/dev/null) --clobber

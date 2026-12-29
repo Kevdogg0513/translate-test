@@ -23,6 +23,8 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
     let view: WKWebView
     private let sound = Sound()
     private let loading = UILabel()
+    private var unheard = 0                                                         // pieces of sound the page hasn't taken yet
+    private var asleep: Date?
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -83,7 +85,17 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
     /// App → page.
     nonisolated private func tell(_ kind: String, _ value: Any) {
         guard let data = try? JSONSerialization.data(withJSONObject: [kind, value]), let json = String(data: data, encoding: .utf8) else { return }
-        DispatchQueue.main.async { self.view.evaluateJavaScript("window.shellEvent && shellEvent(...\(json))") }
+        DispatchQueue.main.async {
+            guard kind == "pcm" else { return self.view.evaluateJavaScript("window.shellEvent && shellEvent(...\(json))") }
+            // iOS may put the page to sleep in the background. Three seconds of sound wait for it, older sound is of no use. After two minutes the microphone goes off.
+            if self.unheard > 30 {
+                if let since = self.asleep { if Date().timeIntervalSince(since) > 120 { self.asleep = nil; self.sound.close() } } else { self.asleep = Date() }
+                return
+            }
+            self.asleep = nil
+            self.unheard += 1
+            self.view.evaluateJavaScript("window.shellEvent && shellEvent(...\(json))") { _, _ in self.unheard -= 1 }
+        }
     }
 
     /// Page → app. Only the app's own page may use the microphone.
@@ -129,5 +141,5 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         loadCopy()
         return .cancel
     }
-    func webViewWebContentProcessDidTerminate(_ view: WKWebView) { sound.close(); load() }
+    func webViewWebContentProcessDidTerminate(_ view: WKWebView) { unheard = 0; sound.close(); load() }
 }
