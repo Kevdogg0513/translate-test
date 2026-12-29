@@ -9,35 +9,35 @@ permissions:
 concurrency: { group: "ios-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   build:
-    runs-on: macos-15
+    strategy: { fail-fast: false, matrix: { machine: [macos-15, macos-15-intel, macos-26] } }      # sometimes hardly any of them is free
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 60
-    env: { GH_TOKEN: "${{ github.token }}", APP: com.kevdogg0513.translate }
+    env: { GH_TOKEN: "${{ github.token }}", APP: com.kevdogg0513.translate, M: "${{ matrix.machine }}" }
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
       - name: Tools
         run: |
           set +e +o pipefail; mkdir -p ios/out
-          (sw_vers | head -2; xcodebuild -version; git log -1 --format='%h %s'; xcrun simctl list devices available | grep -E '^--|Pro Max') | tee ios/out/info.txt
+          (sw_vers | head -2; xcodebuild -version; git log -1 --format='%h %s'; xcrun simctl list devices available | grep -E '^--|Pro Max') | tee ios/out/info-$M.txt
           which xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q xcodegen
           git fetch -q --depth 1 origin main && git show FETCH_HEAD:index.html > ios/App/page.html; ls -la ios/App
           cd ios && xcodegen generate
-          gh release view app >/dev/null 2>&1 || gh release create app --prerelease --target native --title "iPhone app" --notes "Built from the branch native. Translate.ipa is the app, the text files are the build and test logs."
-          for f in $(gh release view app --json assets -q '.assets[].name' | grep macos-); do gh release delete-asset app $f -y; done
+          gh release view app >/dev/null 2>&1 || gh release create app --prerelease --target native --title "iPhone app" --notes "Built from the branch native. The .ipa files are the app, the text files are the build and test logs."
       - name: Build for the iPhone
         run: |
           set +e +o pipefail; cd ios; code=0
           xcodebuild -project Translate.xcodeproj -scheme Translate -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > full.txt 2>&1 || code=$?
-          grep -E "error:|warning:|BUILD|fatal" full.txt | sort -u | head -80 > out/build.txt; [ $code = 0 ] || tail -40 full.txt >> out/build.txt
+          grep -E "error:|warning:|BUILD|fatal" full.txt | sort -u | head -80 > out/build-$M.txt; [ $code = 0 ] || tail -40 full.txt >> out/build-$M.txt
           if [ $code = 0 ]; then
             mkdir -p out/Payload && cp -R build/Build/Products/Release-iphoneos/Translate.app out/Payload/
-            (cd out && zip -qry Translate.ipa Payload && ls -la Payload/Translate.app && plutil -p Payload/Translate.app/Info.plist && lipo -info Payload/Translate.app/Translate && rm -rf Payload) >> out/build.txt 2>&1
+            (cd out && zip -qry Translate-$M.ipa Payload && ls -la Payload/Translate.app && plutil -p Payload/Translate.app/Info.plist && lipo -info Payload/Translate.app/Translate && rm -rf Payload) >> out/build-$M.txt 2>&1
           fi
-          gh release upload app out/build.txt out/info.txt $(ls out/Translate.ipa) --clobber; exit $code
+          gh release upload app out/build-$M.txt out/info-$M.txt $(ls out/Translate-$M.ipa) --clobber; exit $code
       - name: Build for the simulator
         run: |
           set +e +o pipefail; cd ios
-          xcodebuild -project Translate.xcodeproj -scheme Translate -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > sim.txt 2>&1 || (tail -40 sim.txt > out/test.txt; gh release upload app out/test.txt --clobber; exit 1)
+          xcodebuild -project Translate.xcodeproj -scheme Translate -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > sim.txt 2>&1 || (tail -40 sim.txt > out/test-$M.txt; gh release upload app out/test-$M.txt --clobber; exit 1)
           xcrun simctl list devices available -j | python3 -c "
           import sys,json
           d=json.load(sys.stdin)['devices']; c=sorted((k,x['name'],x['udid']) for k,v in d.items() if 'iOS' in k for x in v if 'Pro Max' in x['name'])
@@ -47,34 +47,37 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         run: |
-          set +e +o pipefail; cd ios; read id name < sims; echo "$name" > out/test.txt
+          set +e +o pipefail; cd ios; read id name < sims; echo "$name" > out/test-$M.txt
+          python3 -c "
+          import plistlib,datetime
+          open('build/Build/Products/Debug-iphonesimulator/Translate.app/embedded.mobileprovision','wb').write(b'0\x82\x01\xff\xfe<not text>'+plistlib.dumps({'Name':'Test','ExpirationDate':datetime.datetime(2031,2,3,4,5)})+b'\xa0\x82\x00')"
           xcrun simctl boot $id; xcrun simctl bootstatus $id -b > /dev/null; xcrun simctl install $id build/Build/Products/Debug-iphonesimulator/Translate.app
           export SIMCTL_CHILD_TEST_JS=$PWD/test/test.js SIMCTL_CHILD_TEST_PCM=$PWD/test/speech.pcm
-          (xcrun simctl launch --console-pty $id $APP >> out/test.txt 2>&1 &)
-          for i in $(seq 1 30); do sleep 3; [ $i = 1 ] && xcrun simctl io $id screenshot out/screen.png; grep -q "PAGE END" out/test.txt && break; done
-          xcrun simctl io $id screenshot out/screen2.png; xcrun simctl terminate $id $APP
-          echo "--- the website can't be reached" >> out/test.txt
+          (xcrun simctl launch --console-pty $id $APP >> out/test-$M.txt 2>&1 &)
+          for i in $(seq 1 30); do sleep 3; [ $i = 1 ] && xcrun simctl io $id screenshot out/screen-$M.png; grep -q "PAGE END" out/test-$M.txt && break; done
+          xcrun simctl io $id screenshot out/screen2-$M.png; xcrun simctl terminate $id $APP
+          echo "--- the website can't be reached" >> out/test-$M.txt
           export SIMCTL_CHILD_TEST_JS=$PWD/test/copy.js SIMCTL_CHILD_TEST_HOME=https://127.0.0.1:9/
-          (xcrun simctl launch --console-pty $id $APP >> out/test.txt 2>&1 &)
-          for i in $(seq 1 20); do sleep 2; grep -q " END" <(tail -3 out/test.txt) && break; done; xcrun simctl terminate $id $APP
-          gh release upload app out/test.txt out/screen.png out/screen2.png --clobber
+          (xcrun simctl launch --console-pty $id $APP >> out/test-$M.txt 2>&1 &)
+          for i in $(seq 1 20); do sleep 2; grep -q " END" <(tail -3 out/test-$M.txt) && break; done; xcrun simctl terminate $id $APP
+          gh release upload app out/test-$M.txt out/screen-$M.png out/screen2-$M.png --clobber
       - name: Real sound
         continue-on-error: true
         timeout-minutes: 25
         run: |
           set +e +o pipefail; cd ios; export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
-          (brew install -q --cask blackhole-2ch; brew install -q switchaudio-osx) > brew.txt 2>&1; tail -5 brew.txt > out/sound.txt
+          (brew install -q --cask blackhole-2ch; brew install -q switchaudio-osx) > brew.txt 2>&1; tail -5 brew.txt > out/sound-$M.txt
           sudo killall coreaudiod; sleep 5
-          (SwitchAudioSource -t input -s "BlackHole 2ch"; SwitchAudioSource -t output -s "BlackHole 2ch"; SwitchAudioSource -a) >> out/sound.txt 2>&1
-          (sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "select client,auth_value from access where service='kTCCServiceMicrophone'"; sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "select client,auth_value from access where service='kTCCServiceMicrophone'") >> out/sound.txt 2>&1
+          (SwitchAudioSource -t input -s "BlackHole 2ch"; SwitchAudioSource -t output -s "BlackHole 2ch"; SwitchAudioSource -a) >> out/sound-$M.txt 2>&1
+          (sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "select client,auth_value from access where service='kTCCServiceMicrophone'"; sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "select client,auth_value from access where service='kTCCServiceMicrophone'") >> out/sound-$M.txt 2>&1
           export SIMCTL_CHILD_TEST_JS=$PWD/test/real.js; n=0
           while read -u 3 id name; do
-            n=$((n+1)); t=out/real$n.txt; echo "$name" > $t; xcrun simctl shutdown $id; sleep 2      # started anew, so that it knows the new sound devices
+            n=$((n+1)); t=out/real$n-$M.txt; echo "$name" > $t; xcrun simctl shutdown $id; sleep 2      # started anew, so that it knows the new sound devices
             xcrun simctl boot $id; xcrun simctl bootstatus $id -b > /dev/null; xcrun simctl install $id build/Build/Products/Debug-iphonesimulator/Translate.app
             xcrun simctl privacy $id grant microphone $APP
             (xcrun simctl launch --console-pty $id $APP >> $t 2>&1 &)
             for i in $(seq 1 90); do sleep 0.5; grep -q "PAGE PLAY" $t && break; done
             afplay test/speech.wav; for i in $(seq 1 90); do sleep 1; grep -q "PAGE END" $t && break; done
-            xcrun simctl io $id screenshot out/real$n.png; xcrun simctl terminate $id $APP; xcrun simctl shutdown $id
-            gh release upload app out/sound.txt $t out/real$n.png --clobber
+            xcrun simctl io $id screenshot out/real$n-$M.png; xcrun simctl terminate $id $APP; xcrun simctl shutdown $id
+            gh release upload app out/sound-$M.txt $t out/real$n-$M.png --clobber
           done 3< sims

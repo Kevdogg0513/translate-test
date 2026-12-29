@@ -63,6 +63,14 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         view.load(URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 8))
     }
 
+    /// With a free Apple ID, iOS opens an app for seven days only. The permission file inside says when that ends.
+    private static var end: Date? {
+        guard let file = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"), let all = try? Data(contentsOf: file),
+              let a = all.range(of: Data("<plist".utf8)), let b = all.range(of: Data("</plist>".utf8)), a.lowerBound < b.upperBound,
+              let facts = try? PropertyListSerialization.propertyList(from: all.subdata(in: a.lowerBound..<b.upperBound), format: nil) as? [String: Any] else { return nil }
+        return facts["ExpirationDate"] as? Date
+    }
+
     /// The website can't be reached, or a hotel's sign-in page is in the way: the copy inside the app does the same.
     private func loadCopy() {
         guard let file = Bundle.main.url(forResource: "page", withExtension: "html"), let html = try? String(contentsOf: file, encoding: .utf8) else { return }
@@ -105,7 +113,10 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         if let url = action.request.url { UIApplication.shared.open(url) }
         return nil
     }
-    func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) { loading.isHidden = true }
+    func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+        loading.isHidden = true
+        if let end = Self.end { tell("until", end.timeIntervalSince1970 * 1000) }
+    }
     func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let code = (error as NSError).code
         if code != NSURLErrorCancelled && code != 102 { loadCopy() }                 // 102: stopped below, or opened in Safari

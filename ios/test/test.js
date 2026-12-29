@@ -19,6 +19,6 @@ localStorage.setItem('tt.gkey', 'TEST'); localStorage.setItem('tt.listen', 'pods
   addEventListener('load', () => setTimeout(() => { say('page ' + document.getElementById('ver').textContent + ', ' + location.href + ', ' + innerWidth + ' x ' + innerHeight + ', top ' + getComputedStyle(document.documentElement).getPropertyValue('padding-top')); document.getElementById('go').click(); }, 1500));
   setTimeout(() => {
     say('facts ' + document.getElementById('facts').innerText.replace(/\n/g, ' ') + ' | status ' + document.getElementById('status').textContent + ' | sent ' + seen.sent);
-    say('lines ' + [...document.querySelectorAll('.en')].map(e => e.textContent).join(' / ')); say(logLines.join('\n')); say('END');
+    say('opens until ' + (mic.until ? new Date(mic.until).toISOString() : '-')); say('lines ' + [...document.querySelectorAll('.en')].map(e => e.textContent).join(' / ')); say(logLines.join('\n')); say('END');
   }, 16000);
 })();

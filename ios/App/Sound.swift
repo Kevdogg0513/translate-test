@@ -18,6 +18,7 @@ final class Sound: @unchecked Sendable {
     private var tapped = false
     private var round = 0
     private var settled = Date.distantPast
+    private var there = false                                                       // headphones are connected, whether or not the voice gets there
 
     init() {
         observe(AVAudioSession.interruptionNotification) { me, note, _ in me.interrupted(note) }
@@ -101,7 +102,7 @@ final class Sound: @unchecked Sendable {
 
     /// Bluetooth is allowed for playing only (A2DP), not for calls (HFP). So the AirPods can't offer their microphone, and the iPhone's own one records.
     private func setUp() throws {
-        let there = way == "pods" && headphonesThere()
+        there = way == "pods" && headphonesThere()
         try session.setCategory(.playAndRecord, mode: .default, options: way == "ear" ? [] : [.allowBluetoothA2DP])
         try session.setActive(true)
         try session.overrideOutputAudioPort(way == "loud" ? .speaker : .none)
@@ -210,7 +211,7 @@ final class Sound: @unchecked Sendable {
     private func route(_ why: String) -> [String: Any] {
         let i = session.currentRoute.inputs.first, o = session.currentRoute.outputs.first
         return ["why": why, "input": i?.portName ?? "", "inputType": i?.portType.rawValue ?? "", "output": o?.portName ?? "", "outputType": o?.portType.rawValue ?? "",
-                "rate": Int(session.sampleRate), "delay": Int(session.outputLatency * 1000)]
+                "rate": Int(session.sampleRate), "delay": Int(session.outputLatency * 1000), "there": there]
     }
 
     #if targetEnvironment(simulator)
