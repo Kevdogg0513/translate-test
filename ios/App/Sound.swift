@@ -7,7 +7,6 @@ final class Sound: @unchecked Sendable {
     var tell: (String, Any) -> Void = { _, _ in }
 
     private struct Trouble: Error { let text: String }
-    private final class Once { var given = false }
     private let session = AVAudioSession.sharedInstance()
     private let queue = DispatchQueue(label: "sound", qos: .userInitiated)          // changing the sound setup can take a moment, the screen shouldn't wait for it
     private let voice = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)!
@@ -68,7 +67,7 @@ final class Sound: @unchecked Sendable {
         }
     }
 
-    func clear() { queue.async { if self.running { self.player.stop(); self.player.play() } } }
+    func clear() { queue.async { if self.running, self.engine.isRunning { self.player.stop(); self.player.play() } } }
 
     func close() {
         queue.async {
@@ -150,12 +149,12 @@ final class Sound: @unchecked Sendable {
         engine.connect(player, to: engine.mainMixerNode, format: voice)
         let from = input.outputFormat(forBus: 0)
         guard from.sampleRate > 0, from.channelCount > 0 else { throw Trouble(text: "no microphone") }
-        let to = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
-        guard let converter = AVAudioConverter(from: from, to: to) else { throw Trouble(text: "can’t convert \(from)") }
-        converter.sampleRateConverterQuality = AVAudioQuality.max.rawValue
-        if from.channelCount > 1 { converter.channelMap = [0] }
+        let ear = Ear()
         tapped = true
-        input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(from.sampleRate / 20), format: from) { [weak self] buffer, _ in self?.heard(buffer, converter, to) }
+        // No format given: right after headphones went in or out the reported one can be out of date, and iOS stops an app that insists on it.
+        input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(from.sampleRate / 20), format: nil) { [weak self] buffer, _ in
+            if let data = ear.hear(buffer) { self?.tell("pcm", data.base64EncodedString()) }
+        }
         engine.prepare()
         try engine.start()
         player.play()
@@ -184,20 +183,6 @@ final class Sound: @unchecked Sendable {
         if tapped { engine.inputNode.removeTap(onBus: 0); tapped = false }
         player.stop()
         engine.stop()
-    }
-
-    private func heard(_ buffer: AVAudioPCMBuffer, _ converter: AVAudioConverter, _ format: AVAudioFormat) {
-        let room = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate) + 64
-        guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: room) else { return }
-        let once = Once()
-        converter.convert(to: out, error: nil) { _, status in
-            if once.given { status.pointee = .noDataNow; return nil }
-            once.given = true
-            status.pointee = .haveData
-            return buffer
-        }
-        guard out.frameLength > 0, let samples = out.floatChannelData?[0] else { return }
-        tell("pcm", Data(bytes: samples, count: Int(out.frameLength) * 4).base64EncodedString())
     }
 
     // MARK: calls, Siri, headphones going in and out
@@ -246,4 +231,30 @@ final class Sound: @unchecked Sendable {
         return true
     }
     #endif
+}
+
+/// Turns what the microphone delivers into Float32, mono, 16 kHz.
+private final class Ear: @unchecked Sendable {
+    private let to = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
+    private var converter: AVAudioConverter?
+    private var next: AVAudioPCMBuffer?
+
+    func hear(_ buffer: AVAudioPCMBuffer) -> Data? {
+        if converter?.inputFormat != buffer.format {
+            converter = AVAudioConverter(from: buffer.format, to: to)
+            converter?.sampleRateConverterQuality = AVAudioQuality.max.rawValue
+            if buffer.format.channelCount > 1 { converter?.channelMap = [0] }
+        }
+        let room = AVAudioFrameCount(Double(buffer.frameLength) * to.sampleRate / buffer.format.sampleRate) + 64
+        guard let converter, let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: room) else { return nil }
+        next = buffer
+        converter.convert(to: out, error: nil) { _, status in
+            guard let one = self.next else { status.pointee = .noDataNow; return nil }
+            self.next = nil
+            status.pointee = .haveData
+            return one
+        }
+        guard out.frameLength > 0, let samples = out.floatChannelData?[0] else { return nil }
+        return Data(bytes: samples, count: Int(out.frameLength) * 4)
+    }
 }
