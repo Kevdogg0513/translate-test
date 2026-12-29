@@ -171,8 +171,7 @@
       <div class="row"><label for="size">Text size</label><select id="size"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></div>
       <div class="row"><label for="orig">Show the original underneath</label><select id="orig"><option value="on">Yes</option><option value="off">No</option></select></div>
       <div class="row"><label for="mic">Microphone</label><select id="mic"><option value="phone">iPhone</option><option value="headset">AirPods</option></select></div>
-      <p class="note">The iPhone’s microphone hears other people best.</p>
-      <button id="micHelp" class="link">How to use it with AirPods in</button>
+      <p class="note">The iPhone’s microphone hears other people best. AirPods filter out everybody but you.</p>
     </section>
 
     <section>
@@ -198,15 +197,6 @@
 <dialog id="how" aria-label="Microphone and voice">
   <div class="sheet">
     <div class="bar"><h2 tabindex="-1" autofocus id="howTitle"></h2><button class="done" id="howDone">Done</button></div>
-    <div id="howMic">
-      <p>With AirPods in, your iPhone uses their microphone. It is made for your own voice. The iPhone’s hears other people better, and you can choose it, but only while the app is listening:</p>
-      <ol>
-        <li>Swipe down from the top right corner of the screen.</li>
-        <li>At the top, tap <b id="howApp"></b>.</li>
-        <li>Tap <b>Input</b> and choose <b>iPhone Microphone</b>.</li>
-      </ol>
-      <p class="note">The app switches over by itself. If the voice ever came out of the iPhone instead of your AirPods, the app would mute it.</p>
-    </div>
     <div id="howLoud">
       <p>Your iPhone sent the voice to its own loudspeaker instead of your AirPods, so the app muted it. The captions go on as before.</p>
       <button id="howPods" class="btn main">Use the AirPods’ microphone</button>
@@ -218,7 +208,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.4';
+const VERSION = '1.5';
 const SR = 16000;                                   // Google wants 16 kHz mono PCM
 const HOST = 'generativelanguage.googleapis.com';
 const API = `https://${HOST}/v1beta/models/`;
@@ -259,7 +249,7 @@ const cfg = {
   size: store.get('size', 'm'), orig: store.get('orig', 'on'),
   mic: store.get('mic3', 'phone') === 'headset' ? 'headset' : 'phone',
   main: store.get('main', 'auto'),                                                     // the language to expect most; any other one may come up
-  pace: clamp(+store.get('pace', 1.3) || 1.3, 1, 1.6),                                 // how much faster than real time Google works, see Stretch
+  pace: 1,                                                                             // how much faster than real time Google gets the sound, see Stretch. Its voice comes in real time anyway (his log of 29 December), so 1
 };
 const nameList = () => [...new Set(cfg.names.split(/[\n,;]/).map(s => s.trim()).filter(Boolean))].slice(0, 100);
 
@@ -537,22 +527,21 @@ const stopStream = s => s && s.getTracks().forEach(t => { t.onended = t.onmute =
 class Mic {
   constructor(h) { this.h = h; this.gen = 0; this.method = 'worklet'; this.sig = ''; this.lastOpen = 0; this.wanted = this.loud = false; this.id = this.kind = ''; }
 
-  // AirPods for listening and the iPhone's microphone for hearing: Safari can't do that by itself. As soon as a page picks the
-  // iPhone's microphone while AirPods are connected, the voice comes out of the iPhone. Since iOS 26 the owner can choose the
-  // microphone in Control Center, and that does not touch the AirPods. So with the voice on, the page takes the microphone the
-  // iPhone offers, and it only picks one itself when nothing is to be heard.
+  // "iPhone" always means the iPhone's own microphone, picked by name: AirPods filter out everybody but their owner, and left to
+  // itself Safari takes them as soon as they are connected.
   plan(devs) {
     const ins = devs.filter(d => d.kind === 'audioinput'), other = ins.find(d => !isPhoneMic(d)), headset = !!other || devs.some(d => d.kind === 'audiooutput' && isHeadphone(d));
-    const want = cfg.mic === 'headset' ? other : cfg.speak === 'off' && other ? ins.find(isPhoneMic) : null;
+    const want = cfg.mic === 'headset' ? other : other ? ins.find(isPhoneMic) : null;
     return { id: want ? want.deviceId : '', label: want ? want.label : '', echo: cfg.speak === 'always' && (!headset || this.loud), headset };      // echo removal makes iPhones suppress distant voices, so it is only used when the voice plays out loud
   }
+  names(devs) { return devs.filter(d => d.kind === 'audioinput').map(d => d.label).sort().join('|'); }
   async list() { return (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter(d => /^audio/.test(d.kind) && d.label); }
 
   async pick() {
     const md = navigator.mediaDevices;
     if (!md || !md.getUserMedia) throw Object.assign(new Error('no microphone access in this browser'), { name: 'NotSupportedError' });
     const get = p => md.getUserMedia({ audio: { echoCancellation: p.echo, noiseSuppression: false, autoGainControl: true, ...(p.id ? { deviceId: { exact: p.id } } : p.guess ? { deviceId: { ideal: p.guess } } : {}) } });
-    let p = this.plan(await this.list()), s; if (!p.id && cfg.speak === 'off' && cfg.mic === 'phone') p.guess = store.get('mic.id', '');      // the names are hidden until the first access
+    let p = this.plan(await this.list()), s; if (!p.id && cfg.mic === 'phone') p.guess = store.get('mic.id', '');      // the names are hidden until the first access
     try { s = await get(p); } catch (e) { if (!p.id || e.name === 'NotAllowedError') throw e; s = await get({ ...p, id: '' }); }
     // Names of microphones are only visible once access is granted, so the first choice may need correcting.
     const devs = await this.list(), q = this.plan(devs), got = s.getAudioTracks()[0];
@@ -560,7 +549,7 @@ class Mic {
       stopStream(s);
       try { s = await get(q); } catch { s = await get({ ...q, id: '' }); }
     }
-    this.headset = q.headset; this.echo = q.echo; this.id = q.id; if (cfg.speak === 'off' && cfg.mic === 'phone' && q.id) store.set('mic.id', q.id);
+    this.headset = q.headset; this.echo = q.echo; this.id = q.id; this.sig = this.names(devs); if (cfg.mic === 'phone' && q.id) store.set('mic.id', q.id);
     const names = k => devs.filter(d => d.kind === k).map(d => d.label).join(', ') || '-', all = `in ${names('audioinput')} | out ${names('audiooutput')}`; if (all !== this.seen) log(`sound devices: ${this.seen = all}`);
     return s;
   }
@@ -668,7 +657,7 @@ class Mic {
 
   // AirPods going in or out changes the sound setup, so start the microphone afresh.
   async compare(first = false) {
-    const gen = this.gen, d = await this.list(), sig = d.filter(x => x.kind === 'audioinput').map(x => x.label).sort().join('|'); if (gen !== this.gen) return;
+    const gen = this.gen, d = await this.list(), sig = this.names(d); if (gen !== this.gen) return;
     if ((first || sig === this.sig) && this.plan(d).headset === this.headset) this.sig = sig; else { this.loud = false; this.reopen('headphones changed'); }
   }
   devicesChanged() {
@@ -1439,8 +1428,7 @@ function screen() {
   $('goText').textContent = { idle: 'Start listening', starting: 'Starting…', on: 'Stop', ending: 'Finishing…' }[phase];
   $('go').classList.toggle('on', phase === 'on' || phase === 'ending');
   $('go').disabled = !cfg.key || phase === 'starting' || phase === 'ending' || testing;
-  const way = phase !== 'on' ? '' : voice.hush ? 'loud' : cfg.speak === 'on' && mic.headset && mic.kind === 'headset' && cfg.mic === 'phone' ? 'mic' : '';
-  $('route').hidden = !way; $('route').firstChild.textContent = way === 'loud' ? 'Voice muted, it came out of the iPhone' : 'Your AirPods are listening, not the iPhone'; $('route').onclick = () => showHow(way);
+  $('route').hidden = phase !== 'on' || !voice.hush; $('route').firstChild.textContent = 'Voice muted, it came out of the iPhone'; $('route').onclick = showHow;
   status();
 }
 
@@ -1459,7 +1447,7 @@ function fatal(kind, message) {
 }
 
 const mic = new Mic({
-  onEngine: ctx => { voice.hush = false; voice.soft = !!store.get('loud', '') && cfg.speak === 'on'; echo.reset(); heardAs = ''; clean = 0; return voice.attach(ctx); },
+  onEngine: ctx => { voice.hush = false; voice.soft = cfg.speak === 'on' && mic.headset && mic.kind === 'phone' && store.get('way', '') !== 'fine'; echo.reset(); heardAs = ''; heardAt = -99; clean = 0; return voice.attach(ctx); },
   onOpen: tap => { if (tap && voice.out) voice.out.connect(tap, 0, 1); screen(); },
   onSamples: x => ses && ses.samples(x),
   onBoth: (x, own, rate) => { if (phase === 'on' && voice.node) route(echo.push(x, own, rate)); },
@@ -1469,15 +1457,16 @@ const mic = new Mic({
 
 // The voice belongs in the headphones. When the microphone hears it, the iPhone is playing it out loud instead: mute it at
 // once and say why. The next start then begins very quietly, until it is clear that the headphones are in use again.
-const echo = new Echo(); let heardAs = '', clean = 0;
+const echo = new Echo(); let heardAs = '', heardAt = -99, clean = 0;
 function route(r) {
   if (!r || mic.echo) return;
-  const known = voice.soft && +store.get('loud', 0), again = known && r.score > 8 && Math.abs(r.delay - known) < 30, loud = again || (r.score > 14 && r.share > 0.15), as = loud ? 'loud' : r.score < 12 && r.share < 0.1 ? 'fine' : ''; clean = as === 'fine' ? clean + 1 : 0; echo.pause = clean > 5 ? 4000 : 1000; const tell = `(likeness ${r.score.toFixed(0)}, ${r.delay.toFixed(0)} ms later, ${Math.round(r.share * 100)} % of the sound)`;
+  const known = voice.soft && +store.get('way', 0), again = voice.soft && ((known && r.score > 8 && Math.abs(r.delay - known) < 30) || (r.score > 6.5 && Math.abs(r.delay - heardAt) < 3)),      // a very quiet voice: twice at the same delay is no accident
+    loud = again || (r.score > 14 && r.share > 0.15), as = loud ? 'loud' : r.score < (voice.soft ? 8 : 12) && r.share < 0.1 ? 'fine' : ''; heardAt = r.delay; clean = as === 'fine' ? clean + 1 : 0; echo.pause = clean > 5 ? 4000 : 1000; const tell = `(likeness ${r.score.toFixed(0)}, ${r.delay.toFixed(0)} ms later, ${Math.round(r.share * 100)} % of the sound)`;
   if (as && as !== heardAs) { heardAs = as; log(loud ? `voice: comes out of the iPhone, the microphone hears it ${tell}` : `voice: not heard by the microphone ${tell}`); }
-  if (clean > 1 && voice.soft) { store.set('loud', ''); voice.loudly(); }
+  if (clean > 1 && voice.soft) { store.set('way', 'fine'); voice.loudly(); }
   if (!loud || voice.hush) return;
   if (cfg.speak === 'always') { if (!mic.loud) { mic.loud = true; mic.again('the voice plays out loud'); } return; }      // wanted, but then its echo has to be removed
-  voice.hush = true; voice.clear(); store.set('loud', Math.round(r.delay)); log('voice: muted'); screen();
+  voice.hush = true; voice.clear(); store.set('way', Math.round(r.delay)); log('voice: muted'); screen();
 }
 
 async function keepAwake() { try { if (!wake || wake.released) wake = await navigator.wakeLock.request('screen'); } catch {} }
@@ -1524,7 +1513,7 @@ new ResizeObserver(() => cap.measure()).observe($('view'));
 let flashing = 0;
 function flash(text) { $('status').textContent = text; clearTimeout(flashing); flashing = setTimeout(() => { flashing = 0; status(); }, 1800); }
 $('voiceBtn').onclick = () => {
-  if (phase === 'on' && voice.hush) return showHow('loud');
+  if (phase === 'on' && voice.hush) return showHow();
   const audible = phase === 'on' ? speaks() : cfg.speak !== 'off'; cfg.speak = audible ? 'off' : phase === 'on' && !mic.headset ? 'always' : 'on'; store.set('speak', cfg.speak);
   if (audible) voice.clear(); if (phase === 'on') mic.again('voice switched');
   screen(); flash(audible ? 'Voice off' : cfg.speak === 'always' ? 'Voice on, from the iPhone’s speaker' : 'Voice on, in your headphones');
@@ -1547,15 +1536,14 @@ window.addEventListener('error', e => log(`error: ${e.message} (${(e.filename ||
 window.addEventListener('unhandledrejection', e => log(`error: ${(e.reason && e.reason.message) || e.reason}`));
 
 // ───────────────────────── help with the microphone ─────────────────────────
-function showHow(way) {
-  $('howTitle').textContent = way === 'loud' ? 'The voice came out of the iPhone' : 'Let the iPhone listen'; $('howMic').hidden = way === 'loud'; $('howLoud').hidden = way !== 'loud';
-  $('howApp').textContent = `${matchMedia('(display-mode: standalone)').matches ? 'Translate' : /CriOS/.test(navigator.userAgent) ? 'Chrome' : 'Safari'} Controls`; $('settings').close(); $('how').showModal();
+function showHow() {
+  $('howTitle').textContent = 'The voice came out of the iPhone';
+  $('settings').close(); $('how').showModal();
 }
 $('howDone').onclick = () => $('how').close();
 $('how').addEventListener('click', e => { if (e.target === $('how')) $('how').close(); });
-$('micHelp').onclick = () => showHow('mic');
-$('howPods').onclick = () => { $('how').close(); cfg.mic = 'headset'; store.set('mic3', cfg.mic); store.set('loud', ''); mic.again('AirPods wanted'); };
-$('howAloud').onclick = () => { $('how').close(); cfg.speak = 'always'; store.set('speak', cfg.speak); store.set('loud', ''); mic.loud = true; mic.again('voice out loud wanted'); };
+$('howPods').onclick = () => { $('how').close(); cfg.mic = 'headset'; store.set('mic3', cfg.mic); mic.again('AirPods wanted'); };
+$('howAloud').onclick = () => { $('how').close(); cfg.speak = 'always'; store.set('speak', cfg.speak); mic.loud = true; mic.again('voice out loud wanted'); };
 
 // ───────────────────────── settings ─────────────────────────
 for (const id of ['main2']) {
