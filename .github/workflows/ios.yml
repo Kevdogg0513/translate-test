@@ -20,7 +20,8 @@ jobs:
         run: |
           set +e +o pipefail; mkdir -p ios/out
           (sw_vers | head -2; xcodebuild -version; git log -1 --format='%h %s') | tee ios/out/info-$M.txt
-          which xcodegen || brew install -q xcodegen
+          # brew builds it from source on some machines, which takes minutes
+          which xcodegen || { curl -sfL -o xg.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q xg.zip -d $RUNNER_TEMP/xg && echo "$RUNNER_TEMP/xg/xcodegen/bin" >> $GITHUB_PATH && export PATH="$RUNNER_TEMP/xg/xcodegen/bin:$PATH"; xcodegen --version || brew install -q xcodegen; }
           git fetch -q --depth 1 origin main && git show FETCH_HEAD:index.html > ios/App/page.html
           cd ios && xcodegen generate
           gh release view app >/dev/null 2>&1 || gh release create app --prerelease --target native --title "iPhone app" --notes "Built from the branch native. The .ipa files are the app, the text files are the build and test logs."
@@ -71,9 +72,11 @@ jobs:
           (xcrun simctl launch --console-pty $id $APP >> $t 2>&1 &)
           for i in $(seq 1 100); do sleep 1; grep -q "PAGE END" $t && break; done
           xcrun simctl io $id screenshot out/screen-$M.png; xcrun simctl terminate $id $APP
-          echo "--- the website can't be reached" >> $t
-          export SIMCTL_CHILD_TEST_JS=$PWD/test/copy.js SIMCTL_CHILD_TEST_HOME=https://127.0.0.1:9/
-          (xcrun simctl launch --console-pty $id $APP >> $t 2>&1 &)
-          for i in $(seq 1 40); do sleep 1; grep -q "copy .* END" $t && break; done; xcrun simctl terminate $id $APP; date >> $t
-          cat ~/Library/Logs/DiagnosticReports/Translate*.ips > out/crash-$M.txt 2>/dev/null; ls ~/Library/Logs/DiagnosticReports >> $t
-          gh release upload app $t out/crash-$M.txt out/screen-$M.png --clobber
+          export SIMCTL_CHILD_TEST_JS=$PWD/test/copy.js; unset SIMCTL_CHILD_TEST_PCM
+          for there in https://kevdogg0513.github.io:81/ https://kevdogg0513.github.io/not-there/; do
+            echo "--- instead of the page: $there" >> $t; export SIMCTL_CHILD_TEST_HOME=$there; n=$(grep -c "copy .* END" $t)
+            (xcrun simctl launch --console-pty $id $APP >> $t 2>&1 &)
+            for i in $(seq 1 40); do sleep 1; [ $(grep -c "copy .* END" $t) -gt $n ] && break; done; xcrun simctl io $id screenshot out/copy-$M.png; xcrun simctl terminate $id $APP; sleep 2
+          done; date >> $t
+          cat ~/Library/Logs/DiagnosticReports/Translate*.ips > crash.txt 2>/dev/null; [ -s crash.txt ] && cp crash.txt out/crash-$M.txt
+          gh release upload app $t out/screen-$M.png out/copy-$M.png $(ls out/crash-$M.txt 2>/dev/null) --clobber
