@@ -114,12 +114,21 @@ final class Sound: @unchecked Sendable {
 
     /// Bluetooth is allowed for playing only (A2DP), not for calls (HFP). So the AirPods can't offer their microphone, and the iPhone's own one records.
     private func setUp() throws {
-        there = way == "pods" && headphonesThere()
+        // Asking whether headphones are there takes a second. No need to if the sound already goes there.
+        let known = way == "pods" && inHeadphones
+        there = known || way == "pods" && headphonesThere()
+        try record()
+        if there, !wait({ self.inHeadphones }) {
+            if known { there = headphonesThere(); try record() }
+            if there, !wait({ self.inHeadphones }) { try secondWay() }
+        }
+        if session.currentRoute.inputs.first?.portType != .builtInMic, let own = session.availableInputs?.first(where: { $0.portType == .builtInMic }) { try session.setPreferredInput(own) }
+    }
+
+    private func record() throws {
         try session.setCategory(.playAndRecord, mode: .default, options: way == "ear" ? [] : [.allowBluetoothA2DP])
         try session.setActive(true)
         try session.overrideOutputAudioPort(way == "loud" ? .speaker : .none)
-        if there, !wait({ self.inHeadphones }) { try secondWay() }
-        if session.currentRoute.inputs.first?.portType != .builtInMic, let own = session.availableInputs?.first(where: { $0.portType == .builtInMic }) { try session.setPreferredInput(own) }
     }
 
     /// An app that only plays always gets connected headphones, so this tells whether there are any.

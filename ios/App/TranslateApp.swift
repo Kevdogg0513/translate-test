@@ -27,6 +27,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
     override init() {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
+        config.preferences.inactiveSchedulingPolicy = .none                          // keeps translating while the phone is locked or another app is open
         #if targetEnvironment(simulator)
         // Only for the automatic test in the simulator, which has no microphone.
         if let path = ProcessInfo.processInfo.environment["TEST_JS"], let js = try? String(contentsOfFile: path, encoding: .utf8) {
@@ -45,6 +46,8 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         view.scrollView.bounces = false
         view.isInspectable = true
         loading.text = "Loading…"
+        loading.alpha = 0
+        UIView.animate(withDuration: 0.4, delay: 1.2) { self.loading.alpha = 1 }     // only if it takes a while
         loading.font = .systemFont(ofSize: 19)
         loading.textColor = .gray
         loading.textAlignment = .center

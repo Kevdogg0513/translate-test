@@ -63,6 +63,16 @@ jobs:
           (xcrun simctl launch --console-pty $id $APP >> $t 2>&1 &)
           for i in $(seq 1 400); do sleep 1; grep -q "PAGE END" $t && break; done
           xcrun simctl io $id screenshot out/real-$M.png; xcrun simctl terminate $id $APP; date >> $t; gh release upload app $t out/real-$M.png --clobber
+      - name: Another app in front
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          set +e +o pipefail; cd ios; id=$(cat sim); t=out/away-$M.txt; date > $t
+          export SIMCTL_CHILD_TEST_JS=$PWD/test/away.js
+          (xcrun simctl launch --console-pty $id $APP >> $t 2>&1 &)
+          for i in $(seq 1 90); do sleep 1; grep -q "PAGE AWAY" $t && break; done
+          sleep 6; echo "--- $(date +%T) the settings app opens" >> $t; xcrun simctl launch $id com.apple.Preferences >> $t; sleep 60
+          echo "--- $(date +%T) back" >> $t; xcrun simctl launch $id $APP >> $t; sleep 15; xcrun simctl terminate $id $APP; gh release upload app $t --clobber
       - name: Everyday use, with a stand-in for microphone and Google
         continue-on-error: true
         timeout-minutes: 10
