@@ -1,7 +1,32 @@
 The recordings in this folder come from FLEURS (https://huggingface.co/datasets/google/fleurs) by Google,
 licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). They were trimmed, brought to the same volume and
-joined with pauses; room echo and the voices of other FLEURS speakers were mixed in as background. test-fast.mp3 was
-also made 1.4 times as fast.
+joined with pauses. In some, room echo and the voices of other FLEURS speakers were mixed in as background. test-fast.mp3
+was also made 1.4 times as fast. For the noise test the app mixes them with noise and with each other.
 
 The typeface inside index.html is Schibsted Grotesk, Copyright 2023 The Schibsted-Grotesk Project Authors
 (https://github.com/schibsted/schibsted-grotesk), reduced to the letters and weights in use. SIL Open Font License 1.1, see OFL.txt.
+
+ears.bin holds the numbers of Silero VAD 6 (https://github.com/snakers4/silero-vad), rounded to a smaller size. It tells speech
+from noise. The class Ears inside index.html runs them. Their licence:
+
+MIT License
+
+Copyright (c) 2020-present Silero Team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

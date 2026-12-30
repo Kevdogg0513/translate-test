@@ -130,5 +130,36 @@
    23.7,
    29.84
   ]
+ },
+ "hr": {
+  "seconds": 38.1,
+  "starts": [
+   1.0,
+   8.06,
+   15.6,
+   24.22,
+   28.84
+  ],
+  "ends": [
+   6.81,
+   14.35,
+   22.97,
+   27.59,
+   36.95
+  ],
+  "text": [
+   "Prizori se prikazuju na piramidama, a razne piramide su osvijetljene.",
+   "Znanstvenici su dokazali da tamne tvari utječu jedna na drugu kao i obične tvari.",
+   "Špilja se nalazi na vrhu jedne od planina sjeverno od Meke i potpuno je izolirana od ostatka svijeta.",
+   "Ovo je važan način za razlikovanje nekih glagola od objekata.",
+   "Napadao je sve što bi ušlo u vodu; čak ni golemi dinosauri poput T. rexa ne bi mu bili ravni."
+  ],
+  "ref": [
+   "The scenes are displayed on the pyramids and the different pyramids are lit up.",
+   "The scientists were able to conclude that the dark matter affect other dark matter in the same way regular matter does.",
+   "Resting on the top of one of the mountains north of Mecca, the cave is completely isolated from the rest of the world.",
+   "This is an important way to distinguish between some verbs and objects.",
+   "It also attacked anything that entered the water; even a giant dinosaur such as T. rex would be no match for it."
+  ]
  }
 }

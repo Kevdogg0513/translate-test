@@ -45,6 +45,7 @@
   @keyframes hear { 0% { box-shadow:0 0 0 0 rgba(255,198,133,.5); } 100% { box-shadow:0 0 0 10px rgba(255,198,133,0); } }
   #status { flex:1; font-size:16px; line-height:1.25; color:var(--soft); min-width:0; transition:color .3s; }
   #dot.hear + #status { color:var(--honey); } #dot.bad + #status, #dot.warn + #status { color:var(--coral); }
+  #main2 { appearance:none; -webkit-appearance:none; flex:none; max-width:46%; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='7' fill='none' stroke='%23aeb7c1' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.500 1.500l4 4 4-4'/%3E%3C/svg%3E") no-repeat right center; border:0; padding:10px 18px 10px 6px; font-size:16px; color:var(--soft); text-align:right; text-align-last:right; text-overflow:ellipsis; } #main2.set { color:var(--fg); font-weight:600; } #main2 option, #main2 optgroup { color:#000; font-weight:400; }
   #gear { width:48px; height:48px; margin-right:-12px; display:grid; place-items:center; color:var(--soft); }
 
   #view { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 var(--edge); position:relative; scrollbar-width:none; --size:32px; --small:17px; }
@@ -60,8 +61,9 @@
   .or { font-size:var(--small); line-height:1.42; color:var(--honey2); margin-top:8px; overflow-wrap:anywhere; transition:color .5s; }
   .ln.now .or { color:var(--honey); }
   .browse .en, .browse .ln.prev .en { color:#e3e8ed; } .browse .or { color:#c7a273; }
-  .or b { font-weight:700; margin-right:.5em; }
-  .plain .ln .or { display:none; }
+  .or b { font-weight:700; margin-right:.5em; } .or em { font-style:normal; font-weight:700; color:var(--coral); margin-right:.5em; }
+  .plain .ln:not(.unsure) .or, .plain .ln.unsure :is(.or b, .or span) { display:none; }
+  .ln.unsure .en, .ln.unsure .en > div { color:#828c98 !important; }
   .ln[data-clock]::before { content:attr(data-clock); display:block; font-size:15px; color:var(--dim); margin:4px 0 12px; }
   .new { animation:new .28s ease-out; } @keyframes new { from { opacity:0; } }
   #soon { display:flex; align-items:center; gap:10px; margin:0; height:25px; white-space:nowrap; overflow:hidden; color:var(--honey); }
@@ -76,6 +78,7 @@
 
   footer { position:relative; z-index:2; padding:6px var(--edge) 10px; }
   #notice { margin:0 0 14px; font-size:15px; line-height:1.4; color:var(--dim); }
+  #tip { position:absolute; left:0; right:0; bottom:100%; margin:0; padding:26px var(--edge) 12px; background:linear-gradient(transparent, #000 24px); font-size:18px; line-height:1.35; color:var(--fg); z-index:1; }
   .chip { display:block; margin:0 0 14px; text-align:left; font-size:17px; line-height:1.35; font-weight:600; color:var(--coral); }
   .chip span { text-decoration:underline; text-decoration-color:rgba(255,145,132,.45); text-underline-offset:4px; text-decoration-thickness:1.5px; }
   .chip.still { color:var(--soft); font-weight:400; } .chip.still span { text-decoration:none; }
@@ -141,6 +144,7 @@
 <header>
   <div id="dot"></div>
   <div id="status" role="status">Starting…</div>
+  <select id="main2" aria-label="Language spoken around you"></select>
   <button id="gear" aria-label="Settings"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"><path d="M4 7.500h9M19 7.500h1M4 16.500h1M11 16.500h9"/><circle cx="16" cy="7.500" r="2.500"/><circle cx="8" cy="16.500" r="2.500"/></svg></button>
 </header>
 
@@ -164,6 +168,7 @@
 </main>
 
 <footer>
+  <p id="tip" role="status" hidden></p>
   <p id="notice" hidden></p>
   <button id="route" class="chip" hidden><span></span></button>
   <div id="facts">
@@ -183,7 +188,6 @@
     <div id="sayVoice" class="say under" role="status"></div>
     <div class="row"><span id="sizeName">Text size</span><div id="size" class="seg" role="radiogroup" aria-labelledby="sizeName"><button role="radio" value="s" style="font-size:18px" aria-label="Small">A</button><button role="radio" value="m" style="font-size:24px" aria-label="Medium">A</button><button role="radio" value="l" style="font-size:31px" aria-label="Large">A</button></div></div>
     <div class="row"><label for="orig">Show the original words</label><input id="orig" class="switch" type="checkbox" role="switch"></div>
-    <div class="row"><label for="main2">Spoken most</label><select id="main2"></select></div>
 
     <details>
       <summary>Names and topic</summary>
@@ -218,6 +222,8 @@
         <h3>Test the translation</h3>
         <p class="note">Runs public recordings in several languages through the translator, without playing them. Takes about a minute. Keep the app open.</p>
         <button id="test" class="btn">Start the accuracy test</button>
+        <p class="note" style="margin-top:18px">The same in a crowded bus, with German and Croatian speakers. Takes about three minutes and 60 MB, so better on Wi‑Fi.</p>
+        <button id="noisy" class="btn">Start the noise test</button>
         <div id="results"></div>
       </div>
     </details>
@@ -225,7 +231,7 @@
     <div class="foot note">
       <p id="until" hidden></p>
       <p>Conversations are never saved. They disappear when you close the app.</p>
-      <p>Version <span id="ver"></span>. Test recordings: FLEURS by Google, CC BY 4.0, partly with added café noise or sped up. Typeface: Schibsted Grotesk, SIL Open Font License.</p>
+      <p>Version <span id="ver"></span>. Test recordings: FLEURS by Google, CC BY 4.0, partly with added noise or sped up. Speech detector: Silero VAD, MIT License. Typeface: Schibsted Grotesk, SIL Open Font License.</p>
     </div>
   </div>
 </dialog>
@@ -246,7 +252,7 @@
 
 <script>
 'use strict';
-const VERSION = '2.0';
+const VERSION = '2.1';
 const SR = 16000;                                   // Google wants 16 kHz mono PCM
 const HOST = 'generativelanguage.googleapis.com';
 const API = `https://${HOST}/v1beta/models/`;
@@ -435,6 +441,69 @@ class Stretch {
 // Brings every voice to the loudness Google expects, however far away it is. iPhones hand over the plain microphone very
 // quietly, with voices around -60 dB, and Google takes anything that quiet for background noise. The gain follows the
 // voices only, so pauses are not blown up, and a limiter catches whatever is suddenly loud.
+// ───────────────────────── is that a voice? ─────────────────────────
+// Silero VAD 6 (MIT licence, see check/ABOUT.txt), rebuilt in plain JavaScript. It tells speech from noise even where both are equally loud, which loudness
+// alone can't. Takes 32 ms at a time and gives the probability that somebody is speaking.
+class Ears {
+  constructor(buffer) {
+    let at = 0; const f32 = n => { const x = new Float32Array(buffer.slice(at, at + 4 * n)); at += 4 * n; return x; };
+    const rows = (n, m) => { const s = f32(n), q = new Int8Array(buffer, at, n * m), w = new Float32Array(n * m); at += n * m; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) w[i * m + j] = q[i * m + j] * s[i]; return w; };
+    this.shape = [[128, 129, 1], [64, 128, 2], [64, 64, 2], [128, 64, 1]]; this.w = this.shape.map(([o, i]) => rows(o, 3 * i)); this.ih = rows(512, 128); this.hh = rows(512, 128); this.last = rows(1, 128); at += -at & 3;
+    this.b = this.shape.map(([o]) => f32(o)); this.bias = f32(512); this.end = f32(1)[0];
+    this.cos = new Float32Array(256).map((_, i) => Math.cos(2 * Math.PI * i / 256)); this.hann = this.cos.map(c => 0.5 - 0.5 * c); this.x = new Float32Array(640); this.h = new Float32Array(128); this.c = new Float32Array(128); this.g = new Float32Array(512); this.n = 64;
+  }
+  // Any number of samples (16 kHz); calls back once per 512.
+  push(x, found) { for (let i = 0; i < x.length;) { const k = Math.min(x.length - i, 576 - this.n); this.x.set(x.subarray(i, i + k), this.n); this.n += k; i += k; if (this.n === 576) { found(this.run()); this.x.copyWithin(0, 512, 576); this.n = 64; } } }
+  run() {
+    const { x, cos, hann, h, c, g } = this; for (let i = 0; i < 64; i++) x[576 + i] = x[574 - i];
+    let a = new Float32Array(129 * 4), T = 4; const y = new Float32Array(256);
+    for (let t = 0; t < 4; t++) {                                                        // four short spectra
+      for (let i = 0; i < 256; i++) y[i] = x[t * 128 + i] * hann[i];
+      for (let k = 0; k < 129; k++) { let r = 0, m = 0; for (let i = 0, p = 0; i < 256; i++, p = p + k & 255) { r += y[i] * cos[p]; m += y[i] * cos[p + 64 & 255]; } a[k * 4 + t] = Math.sqrt(r * r + m * m); }
+    }
+    this.shape.forEach(([o, n, step], l) => {
+      const w = this.w[l], b = this.b[l], U = Math.floor((T - 1) / step) + 1, z = new Float32Array(o * U);
+      for (let u = 0; u < U; u++) for (let i = 0; i < o; i++) { let s = b[i]; for (let d = -1; d < 2; d++) { const t = u * step + d; if (t < 0 || t >= T) continue; for (let j = 0, p = i * 3 * n + d + 1, q = t; j < n; j++, p += 3, q += T) s += w[p] * a[q]; } z[i * U + u] = s > 0 ? s : 0; }
+      a = z; T = U;
+    });
+    const { ih, hh, bias } = this; for (let i = 0; i < 512; i++) { let s = bias[i]; for (let j = 0, p = i * 128; j < 128; j++, p++) s += ih[p] * a[j] + hh[p] * h[j]; g[i] = s; }
+    const sig = v => 1 / (1 + Math.exp(-v)); let s = this.end;
+    for (let i = 0; i < 128; i++) { c[i] = sig(g[128 + i]) * c[i] + sig(g[i]) * Math.tanh(g[256 + i]); h[i] = sig(g[384 + i]) * Math.tanh(c[i]); if (h[i] > 0) s += this.last[i] * h[i]; }
+    return sig(s);
+  }
+}
+
+// In a quiet place loudness is enough to tell when somebody speaks, see Vad. In a loud one the detector decides instead, and this also measures how far the
+// voices stand out from the noise. Google understands little when that is less than about 5 dB, and out of mere noise it makes up sentences.
+let hearing = null;                                                                    // the detector's numbers, loaded once
+fetch('check/ears.bin').then(r => r.ok ? r.arrayBuffer() : null).then(b => { hearing = b; }).catch(() => {});
+const dB = p => 10 * Math.log10(p + 1e-12);
+class Place {
+  constructor() { Object.assign(this, { ears: null, px: 0, hp: 0, e: 0, k: 0, es: [], last: [], noise: null, voice: null, nn: 0, nv: 0, snr: null, loud: false, bad: false, low: 0, since: 9, maybe: 9, calm: 0, talk: 0, told: '' }); }
+  // A tenth of a second: as it came from the microphone, and at normal volume.
+  hear(raw, pcm) {
+    const t = now(); this.secs = (this.secs || 0) + pcm.length / SR;
+    if (!this.ears) { if (!hearing) return; this.ears = new Ears(hearing); }
+    for (const v of raw) { const y = v - this.px + 0.942 * this.hp; this.px = v; this.hp = y; this.e += y * y; if (++this.k === 512) { this.es.push(this.e / 512); this.e = this.k = 0; } }
+    this.ears.push(Float32Array.from(pcm, v => v / 32768), p => this.found(p, this.es.shift())); this.cost = (this.cost || 0) + now() - t;
+  }
+  found(p, e) {                                                                         // every 32 ms: how probable is speech, and how loud was it?
+    if (e < 3e-10) return;                                                              // the first moments of a microphone are empty
+    const mean = (old, x, n, least) => old === null ? x : old + (x - old) * Math.max(1 / n, x < old / 10 ? least * 5 : least);
+    this.last.push(e); if (this.last.length > 320) this.last.shift(); this.calm = p < 0.15 ? 0 : this.calm + 0.032;
+    if (p < 0.15) this.noise = mean(this.noise, e, ++this.nn, 0.01); else if (p > 0.6) { this.voice = mean(this.voice, e, ++this.nv, 0.02); this.talk += 0.032; }
+    if (this.calm > 6 && this.last.length % 32 === 0) { if (this.last.length === 320) this.last.splice(0, 32); this.floor = [...this.last].sort((a, b) => a - b)[Math.floor(this.last.length * 0.15)] * 1.6; }
+    if (this.calm > 6 && this.floor) this.noise = mean(this.noise, this.floor, ++this.nn, 0.01);           // voices all the time, as in a crowd: then its calmest moments count
+    this.since = p > 0.5 ? 0 : this.since + 0.032; this.maybe = p > 0.3 ? 0 : this.maybe + 0.032;
+    const n = this.noise === null ? -99 : dB(this.noise); this.loud = n > (this.loud ? -50 : -46);
+    if (this.voice !== null && this.noise !== null) this.snr = dB(Math.max(this.voice / this.noise - 1, 0.03));
+    if (!this.loud) this.bad = false; else if (p > 0.6 && this.snr !== null) { this.low = this.snr < 4 ? this.low + 0.032 : this.snr > 5.5 ? 0 : this.low; this.bad = this.low > 0.8; }
+    const tell = !this.loud ? '' : this.bad ? 'too loud' : 'loud'; if (tell !== this.told) { this.told = tell; log(`place: ${tell || 'quiet again'}, noise ${n.toFixed(0)} dB${this.snr === null ? '' : `, voices ${this.snr.toFixed(0)} dB above it`}`); }
+  }
+  get unsure() { return this.loud && (this.bad || this.since > 7); }                      // too much noise, or words although nobody has spoken for a while
+  report() { return `place: noise ${this.noise === null ? '-' : dB(this.noise).toFixed(0)} dB, voices ${this.snr === null ? '-' : this.snr.toFixed(0)} dB above it, speech found ${this.talk.toFixed(0)} s${this.ears ? ` (detector: ${(this.cost / this.secs).toFixed(0)} ms per second)` : ', detector missing'}`; }
+}
+
 class Loudness {
   constructor(start) { this.g = clamp(start || 60, 1, 400); this.level = null; this.lim = 1; this.sent = [0, 0]; }
   hear(db) {                                                                            // loudness of the last 20 ms, called while somebody speaks
@@ -458,16 +527,16 @@ class Loudness {
 
 // Speech or silence, 20 ms at a time, measured against the quietest moments of the last six seconds.
 class Vad {
-  constructor() { this.px = 0; this.hp = 0; this.sm = null; this.sub = Infinity; this.n = 0; this.mins = []; this.run = []; this.active = false; this.silence = 9; this.db = -90; }
+  constructor(place = null) { this.place = place; this.warm = 0; this.px = 0; this.hp = 0; this.sm = null; this.sub = Infinity; this.n = 0; this.mins = []; this.run = []; this.active = false; this.silence = 9; this.db = -90; }
   frame(x) {
     let e = 0; for (const v of x) { const y = v - this.px + 0.942 * this.hp; this.px = v; this.hp = y; e += y * y; }
-    this.db = 10 * Math.log10(e / x.length + 1e-10);
+    this.db = 10 * Math.log10(e / x.length + 1e-10); if (this.db < -95 || this.warm < 15 && ++this.warm) return this.active = false;      // a microphone begins empty and then fades in
     this.sm = this.sm === null ? this.db : this.sm * 0.6 + this.db * 0.4;
     this.sub = Math.min(this.sub, this.sm);
     if (++this.n % 25 === 0) { this.mins.push(this.sub); if (this.mins.length > 12) this.mins.shift(); this.sub = Infinity; }
     const floor = Math.max(-92, Math.min(this.sub, ...this.mins));
     this.run.push(this.db > Math.max(floor + 6.5, -82) ? 1 : 0); if (this.run.length > 5) this.run.shift();
-    const on = this.run.reduce((a, b) => a + b, 0) >= 3;
+    const on = this.place && this.place.loud ? this.place.since < 0.2 : this.run.reduce((a, b) => a + b, 0) >= 3;
     this.silence = on ? 0 : this.silence + x.length / SR;
     this.active = on; return on;
   }
@@ -927,7 +996,7 @@ class Live {
 
   renew(why, planned = false, deaf = false) { const t = now(); if (this.opening || this.next || this.over || t - this.renewed < this.spacing) return; this.spacing = t - this.renewed > 120000 ? 6000 : Math.min(this.spacing * 2, 60000); this.renewed = t; this.open(why, planned); if (this.opening) this.opening.deaf = deaf; }
 
-  tick(speaking, silence) {
+  tick(speaking, silence, hopeless = false) {
     const c = this.active, t = now(); if (!c || this.over) return;
     this.leave(c);
     if (this.next && (silence > 0.45 || t - this.next.readyAt > 5000)) return this.swap(this.next);
@@ -936,7 +1005,7 @@ class Live {
     if (!this.only) this.keepsUp(c, silence);
     if (c.waiting && c.heard.length > 12 && t - c.waiting > 8000) { c.waiting = t; this.renew('heard speech but got no translation'); }
     if (c.lastText > c.talkFrom) { c.talkFrom = c.lastText; c.talk = 0; this.patience = 6; }
-    if (speaking) c.talk += 0.2;
+    if (speaking && !hopeless) c.talk += 0.2;                                            // too much noise: another connection wouldn't understand it either
     if (c.talk > this.patience) { c.talk = 0; this.patience *= 3; this.renew('no reaction to speech', false, true); }
   }
 
@@ -1106,13 +1175,19 @@ function clauses(text) {
 }
 
 const whole = t => t.replace(/(?<!\p{L})(\p{L})-(?=\p{L})/gu, '$1-\u2060');      // S-Bahn, U-Bahn: an invisible sign keeps them on one line
+// Out of mere noise Google's translator makes up sentences. On 30 December the same one came up again and again, out of Japanese, Vietnamese and Russian that nobody had spoken:
+// "You could try lentil soup, veggie burgers, tofu stir-fry, the possibilities are endless."
+const stock = t => new Set((t.toLowerCase().match(/lentil soup|veggie burger|tofu stir|stir-fried tofu|(vegetarian|veggie) (option|dish)|possibilities are endless/g) || [])).size > 1;
+const KIN = ['hr sr sl mk', 'de lb gsw nl af', 'no da sv nn', 'cs sk pl', 'es pt it gl ca ro', 'ru uk be bg', 'hi ur pa', 'id ms'].map(x => x.split(' ')), kin = (a, b) => a === b || KIN.some(k => k.includes(a) && k.includes(b));      // easily taken for each other
+
 class Captions {
   constructor() { this.id = 0; this.lines = []; this.O = []; this.E = []; this.doneAt = this.enAt = this.newest = 0; this.said = { en: '', or: '' }; this.echo = null; this.lang = ''; this.spoken = []; this.nodes = new Map(); this.stick = true; this.dirty = false; this.top = 0; this.aim = null; }
 
   // A new start: the earlier text stays on screen.
   begin() { this.settle(true); this.O = []; this.E = []; this.doneAt = this.enAt = now(); this.said = { en: '', or: '' }; this.echo = null; this.lang = ''; }
 
-  english(text) { this.newest = now(); this.add(this.E, tidy(text), ''); }
+  english(text) { this.newest = now(); this.add(this.E, tidy(text), ''); const e = this.E[this.E.length - 1]; this.madeUp = !!e && stock(e.text); }
+  muddled() { return new Set(this.spoken.filter(l => l !== 'en')).size > 3 && now() - this.newest < 30000; }      // too many languages at once to be true
   heard(text, lang) { const l = lang2(lang); if (l && this.trust(l)) this.lang = l; if (l === 'hr') text = latin(text); this.add(this.O, text, l); }
 
   // Google now and then writes a sentence down in a language nobody spoke, while its English is right. A language that turns
@@ -1121,16 +1196,16 @@ class Captions {
 
   // One piece of text. It goes on with the last sentence, ends it, or starts new ones.
   add(list, text, lang) {
-    const t = now(); let s = list[list.length - 1];
+    const t = now(), unsure = !!ses && (ses.place.unsure || ses.place.loud && cfg.main !== 'auto' && !!lang && lang !== 'en' && !kin(lang, cfg.main)); let s = list[list.length - 1];
     const on = s && (!lang || !s.lang || s.lang === lang) && (!s.end || /^[.!?…。？！,;:"”’»)\]]/.test(text) || (s.idle && t - s.t1 < 8000 && !/^\s*\p{Lu}/u.test(text)));
     if (!on) { if (s) s.end = true; s = null; }
     const parts = sentences(s ? join(s.text, text) : text.trimStart(), list === this.O);
     parts.forEach((p, k) => {
       const end = k < parts.length - 1 || endsSentence(p);
-      if (!k && s) Object.assign(s, { text: p, t1: t, end, idle: false, lang: s.lang || lang });
+      if (!k && s) Object.assign(s, { text: p, t1: t, end, idle: false, lang: s.lang || lang, unsure: s.unsure || unsure });
       else {
         const odd = list === this.O && !this.trust(lang); if (list === this.O && lang) { this.spoken.push(lang); if (this.spoken.length > 8) this.spoken.shift(); }
-        list.push({ id: ++this.id, text: p, lang, odd, t0: t, t1: t, end, brief: end && p.length < 24 });
+        list.push({ id: ++this.id, text: p, lang, odd, t0: t, t1: t, end, brief: end && p.length < 24, unsure });
       }
     });
     if (this.echo) this.unecho(list);
@@ -1149,12 +1224,12 @@ class Captions {
   pairs(t = now()) { return pair(this.O.filter(o => !isEnglish(o.text, o.lang)), this.E, t); }
   rows(p) {
     const o = p.o.reduce((a, b) => !a || b.text.length > a.text.length ? b : a, null), ok = p.o.filter(x => !x.odd), or = ok.length ? p.o.map(x => x.odd ? '…' : x.text).join(' ').replace(/^… |(… ?)+(?=…)/g, '') : '', lang = ok.length ? ok[0].lang : '';
-    return p.e.map((e, k) => ({ id: e.id, en: e.text, or: k ? '' : or, lang, brief: e.brief, t: p.o.length && !k ? Math.min(p.o[0].t0 - 700, e.t0) : e.t0 - 2200, t1: Math.max(e.t1, k ? 0 : o ? o.t1 : 0) }));
+    return p.e.map((e, k) => ({ id: e.id, unsure: e.unsure || stock(e.text) || p.o.some(x => x.unsure), en: e.text, or: k ? '' : or, lang, brief: e.brief, t: p.o.length && !k ? Math.min(p.o[0].t0 - 700, e.t0) : e.t0 - 2200, t1: Math.max(e.t1, k ? 0 : o ? o.t1 : 0) }));
   }
   // Very short sentences that arrive complete ("Why? Right?") share a line.
   put(out, l) {
     const p = out[out.length - 1];
-    if (p && l.brief && p.en.length + l.en.length < 42 && p.lang === l.lang && l.t1 - p.t1 < 4000) out[out.length - 1] = { ...p, en: `${p.en} ${l.en}`, or: `${p.or} ${l.or}`.trim(), t1: l.t1 };
+    if (p && l.brief && !p.unsure === !l.unsure && p.en.length + l.en.length < 42 && p.lang === l.lang && l.t1 - p.t1 < 4000) out[out.length - 1] = { ...p, unsure: p.unsure || l.unsure, en: `${p.en} ${l.en}`, or: `${p.or} ${l.or}`.trim(), t1: l.t1 };
     else out.push(l);
   }
 
@@ -1173,7 +1248,7 @@ class Captions {
       if (!(all || (closed && (t - last > (later > 1 ? 4000 : 12000) || P.length > 9 || last < before)))) return;
       this.O = this.O.filter(x => !p.o.includes(x)); this.E = this.E.filter(x => !p.e.includes(x));
       if (p.e.length) { this.doneAt = this.sure(p); this.said = { en: p.e[p.e.length - 1].text, or: p.o.length ? p.o[p.o.length - 1].text : '' }; }
-      log(`${(p.o[0] && p.o[0].lang) || '?'}: ${p.o.map(x => x.text).join(' ') || '-'} → ${p.e.map(x => x.text).join(' ') || '(not translated)'}${p.o.length && p.e.length ? ` (${((p.e[p.e.length - 1].t1 - p.o[p.o.length - 1].t1) / 1000).toFixed(1)} s)` : ''}`);
+      log(`${(p.o[0] && p.o[0].lang) || '?'}: ${p.o.map(x => x.text).join(' ') || '-'} → ${p.e.map(x => x.text).join(' ') || '(not translated)'}${rows.some(x => x.unsure) ? ' [unsure]' : ''}${p.o.length && p.e.length ? ` (${((p.e[p.e.length - 1].t1 - p.o[p.o.length - 1].t1) / 1000).toFixed(1)} s)` : ''}`);
       for (const l of rows) this.put(this.lines, l);
       if (this.lines.length > 400) this.lines.splice(0, 100);
       this.draw();
@@ -1217,7 +1292,7 @@ class Captions {
     for (const [k, n] of this.nodes) if (!keys.has(k)) { n.remove(); this.nodes.delete(k); }
     lines.forEach((l, i) => {
       let n = this.nodes.get(l.id); const p = lines[i - 1];
-      if (!n) { n = document.createElement('div'); n.innerHTML = '<div class="en"></div><div class="or"><b></b><span></span></div>'; this.nodes.set(l.id, n); }
+      if (!n) { n = document.createElement('div'); n.innerHTML = '<div class="en"></div><div class="or"><em>Unsure</em><b></b><span></span></div>'; this.nodes.set(l.id, n); }
       if (root.children[i] !== n) root.insertBefore(n, root.children[i] || null);
       const [en, or] = n.children, tag = l.lang && (!p || p.lang !== l.lang) ? plainName(l.lang) : '', parts = clauses(l.en).map(whole), text = whole(l.or);
       parts.forEach((t, k) => {                                                           // new words fade in behind the ones already there
@@ -1226,8 +1301,8 @@ class Captions {
         if (i === last && t.startsWith(had)) { const x = document.createElement('span'); x.className = 'new'; x.textContent = t.slice(had.length); c.append(x); } else c.textContent = t;
       });
       while (en.children.length > parts.length) en.lastChild.remove();
-      const [b, span] = or.children; if (span.textContent !== text) span.textContent = text; if (b.textContent !== tag) b.textContent = tag; b.hidden = !tag; or.hidden = !l.or;
-      const cls = 'ln' + (i === last ? ' now' : i === last - 1 ? ' prev' : ''); if (n.className !== cls) n.className = cls;
+      const [em, b, span] = or.children; em.hidden = !l.unsure; if (span.textContent !== text) span.textContent = text; if (b.textContent !== tag) b.textContent = tag; b.hidden = !tag; or.hidden = !l.or && !l.unsure;
+      const cls = 'ln' + (i === last ? ' now' : i === last - 1 ? ' prev' : '') + (l.unsure ? ' unsure' : ''); if (n.className !== cls) n.className = cls;
       if (!p || l.t - p.t1 > 45000) n.dataset.clock = new Date(performance.timeOrigin + l.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); else delete n.dataset.clock;
     });
     const s = $('soon'), text = s.lastChild; s.hidden = !soon;
@@ -1527,7 +1602,7 @@ const speaks = () => shell ? { read: false, pods: mic.headset, ear: mic.place !=
 class Session {
   constructor(key) {
     cap.begin(); voice.reset(); this.over = new Promise(r => { this.finished = r; });
-    this.vad = new Vad(); this.gain = new Loudness(); this.kind = ''; this.rec = new Recent(); lastSound = this.rec;
+    this.place = new Place(); this.held = []; this.deaf = this.backAt = 0; this.vad = new Vad(this.place); this.gain = new Loudness(); this.kind = ''; this.rec = new Recent(); lastSound = this.rec;
     this.acc = new Float32Array(SR / 10); this.n = 0; this.count = 0; this.loud = []; this.paused = false; this.stream = [];
     this.block = null; this.blocks = []; this.shutAt = 0; this.lost = []; this.texts = []; this.quiet = 0; this.pausing = 10000; this.level = { voice: [0, 0], quiet: [0, 0] };
     this.live = new Live(key, {
@@ -1537,7 +1612,7 @@ class Session {
       onLost: (a, b) => this.lost.push([a, b]),
       onHeard: (t, l) => { this.trace(l || 'o', t); cap.heard(t, l); status(); },
       onEnglish: t => { this.trace('EN', t); cap.english(t); },
-      onVoice: (p, pace) => { if (speaks()) voice.play(p, pace); },
+      onVoice: (p, pace) => { if (speaks() && !this.place.unsure && !cap.madeUp) voice.play(p, pace); },
       onFatal: (kind, msg) => { status(); fatal(kind, msg); },
     });
     this.backup = new Backup(key, {
@@ -1559,9 +1634,16 @@ class Session {
       if (this.n % 320 === 0) this.frame(this.acc.subarray(this.n - 320, this.n));
       if (this.n === this.acc.length) {
         const pcm = this.gain.run(this.acc, this.vad.active); this.n = 0;
-        this.rec.push(pcm); this.live.send(pcm, this.rec.total - pcm.length);
+        this.rec.push(pcm); this.place.hear(this.acc, pcm); this.pass(pcm, this.rec.total - pcm.length);
       }
     }
+  }
+
+  // In a loud place the noise goes to Google only faintly while nobody speaks. The last moments are held back, so that the beginning of a sentence goes along in full.
+  pass(pcm, pos) {
+    const p = this.place; if (!p.loud || p.maybe < 2.5) { for (const h of this.held) this.live.send(h.pcm, h.pos); this.held = []; return this.live.send(pcm, pos); }
+    this.held.push({ pcm, pos }); if (this.held.length < 5) return;
+    const h = this.held.shift(), g = clamp(10 ** ((-58 - dB(p.noise) - 20 * Math.log10(this.gain.g)) / 20), 0.01, 1); this.live.send(h.pcm.map(v => v * g), h.pos); this.faint = (this.faint || 0) + h.pcm.length / SR;
   }
 
   // Keeps track of stretches of speech, in case the backup has to translate them.
@@ -1594,7 +1676,7 @@ class Session {
   // Now and then a connection of Google's is deaf from the start. If speech brings no text at all, the backup listens to it.
   // If somebody did speak, a new connection gets that sound again. Mere noise is asked about ever more rarely.
   unheard() {
-    const t = now(), c = this.live.active; if (!c || t < this.quiet) return;
+    const t = now(), c = this.live.active; if (!c || t < this.quiet || this.place.bad) return;
     const b = this.blocks.find(b => !b.asked && b.speech >= 1 && this.when(b.a0) + 1800 > c.since && this.when(b.a1) < t - 4500); if (!b) return;      // a block begins two seconds before the speech
     b.asked = true; const from = this.when(b.a0) + 300;
     if (this.texts.some(x => x > from && x < this.when(b.a1) + 4500)) return;
@@ -1603,7 +1685,7 @@ class Session {
 
   tick() {
     this.ticked = now(); if (document.hidden && shell && phase === 'on' && this.vad.silence > 600) { log('nobody has spoken for ten minutes in the background'); note = 'Stopped after ten quiet minutes'; return void stop(); }
-    cap.tick(); if (!this.ending) { this.rescue(); this.unheard(); } this.backup.pump(); this.live.tick(this.vad.active, this.vad.silence);
+    cap.tick(); if (!this.ending) { this.rescue(); this.unheard(); } this.backup.pump(); this.live.tick(this.vad.active, this.vad.silence, this.place.bad);
     if (this.vad.active) wire.wake();
     status();
   }
@@ -1620,7 +1702,7 @@ class Session {
   }
   report() {
     const db = m => m[1] ? `${(m[0] / m[1]).toFixed(0)} dB` : '-';
-    return [`sound: voices ${db(this.level.voice)}, background ${db(this.level.quiet)}, sent at ${this.gain.sentDb().toFixed(0)} dB (×${this.gain.g.toFixed(0)}), speech ${Math.round(this.level.voice[1] / 50)} of ${Math.round(this.count / SR)} s`, `pace: sent ${this.live.sent.toFixed(1)} s of sound, got ${this.live.got.toFixed(1)} s of voice`, `stream: ${this.stream.join(' ')}`];
+    return [this.place.report() + (this.faint ? `, ${this.faint.toFixed(0)} s of mere noise kept from Google` : ''), `sound: voices ${db(this.level.voice)}, background ${db(this.level.quiet)}, sent at ${this.gain.sentDb().toFixed(0)} dB (×${this.gain.g.toFixed(0)}), speech ${Math.round(this.level.voice[1] / 50)} of ${Math.round(this.count / SR)} s`, `pace: sent ${this.live.sent.toFixed(1)} s of sound, got ${this.live.got.toFixed(1)} s of voice`, `stream: ${this.stream.join(' ')}`];
   }
 }
 
@@ -1653,12 +1735,23 @@ function status() {
     else if (s === 'reconnecting') [text, dot] = ['Reconnecting. Still recording', 'warn'];
     else if (s === 'limited') [text, dot] = [ses.backup.model() ? 'Google’s limit reached. Less exact until it’s back' : 'Google’s limit reached. Trying again every half minute', 'warn'];
     else if (s === 'connecting') [text, dot] = ['Connecting…', 'busy'];
-    else if (ses.vad.active) [text, dot] = [name === 'English' ? 'English, no translation needed' : name ? `Hearing ${name}` : 'Hearing speech', 'hear'];
+    else if (ses.vad.active) [text, dot] = [ses.place.unsure || !name ? 'Hearing speech' : name === 'English' ? 'English, no translation needed' : `Hearing ${name}`, 'hear'];
     else [text, dot] = ['Listening', 'ok'];
   }
   if ($('status').textContent !== text) $('status').textContent = text;
   facts();
   if ($('dot').className !== dot) $('dot').className = dot;
+  const tip = advice(); if (tip !== tipNow && (tip || phase !== 'on' || now() - tipAt > 4000)) { tipNow = tip; tipAt = now(); $('tip').hidden = !tip; if (tip) $('tip').textContent = tip; }      // stays long enough to be read
+}
+// What would help right now.
+let tipNow = '', tipAt = 0;
+function advice() {
+  if (phase !== 'on' || !ses || ses.paused || ses.live.state !== 'ready') return '';
+  const p = ses.place, any = cfg.main === 'auto', min = Math.round(ses.deaf / 60000);
+  if (ses.deaf > 8000 && Date.now() - ses.backAt < 20000) return `Something else was using the sound, so I heard nothing for ${min > 1 ? `${min} minutes` : min ? 'a minute' : 'a moment'}.`;
+  if (p.bad && p.since < 6) return 'Too loud to understand. Hold the bottom of the iPhone closer to the person.';
+  if (any && cap.muddled()) return 'The language keeps changing. Choose the one spoken here at the top.';
+  return p.loud && p.since > 8 && !(p.snr > 8) ? `It’s loud here. ${any ? 'Choose the language at the top, and hold' : 'Hold'} the bottom of the iPhone close to whoever is talking.` : '';
 }
 // The empty screen says one thing in many languages, which is what the app is for. While it listens, the first words will come where the greeting was.
 const GREETINGS = [['de', 'Wie geht’s dir?'], ['hr', 'Kako si?'], ['ko', '잘 지내?'], ['fr', 'Comment ça va ?'], ['bar', 'Wia geht’s da?'], ['es', '¿Cómo estás?'], ['ar', 'كيف حالك؟'], ['it', 'Come stai?'], ['tr', 'Nasılsın?'], ['ja', '元気？'], ['pt', 'Como estás?'], ['pl', 'Jak się masz?'], ['uk', 'Як справи?'], ['el', 'Τι κάνεις;'], ['nl', 'Hoe gaat het?'], ['hi', 'कैसे हो?']];
@@ -1705,7 +1798,7 @@ const mic = new (shell ? ShellMic : Mic)({
   onSamples: x => ses && ses.samples(x),
   onBoth: (x, own, rate) => { treble.push(x, rate); if (phase === 'on' && voice.node) route(echo.push(x, own, rate)); },
   onBeat: () => { voice.node.run(); if (ses && now() - ses.ticked > 190) ses.tick(); },
-  onPaused: p => { if (ses && ses.paused !== p) { ses.paused = p; log(p ? 'mic: paused' : 'mic: running'); status(); } },
+  onPaused: p => { if (ses && ses.paused !== p) { ses.paused = p; if (p) ses.backAt = Date.now(); else { ses.deaf = Date.now() - ses.backAt; ses.backAt = Date.now(); } log(p ? 'mic: paused' : `mic: running${ses.deaf > 8000 ? `, heard nothing for ${(ses.deaf / 1000).toFixed(0)} s` : ''}`); status(); } },
   onLost: e => { note = e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in iPhone Settings, Apps, ' + (shell ? 'Translate' : 'Safari') : 'The microphone stopped. Tap Start again'; stop(true); },
 });
 
@@ -1717,7 +1810,7 @@ function route(r) {
   if (as && as !== heardAs) { heardAs = as; log(`voice: ${as === 'loud' ? 'comes out of the iPhone, the microphone hears it' : 'not heard by the microphone'} (likeness ${r.score.toFixed(0)}, ${r.delay.toFixed(0)} ms later, ${Math.round(r.share * 100)} % of the sound)`); }
 }
 
-async function keepAwake() { if (!shell) try { if (!wake || wake.released) wake = await navigator.wakeLock.request('screen'); } catch {} }
+async function keepAwake(must = false) { if (!shell || must) try { if (!wake || wake.released) wake = await navigator.wakeLock.request('screen'); } catch {} }
 
 async function start() {
   if (phase !== 'idle' || !cfg.key || testing) return;
@@ -1793,15 +1886,20 @@ $('ways').onclick = e => {
 // ───────────────────────── settings ─────────────────────────
 for (const id of ['main2']) {
   const add = (code, to) => { const o = document.createElement('option'); o.value = code; o.textContent = code === 'auto' ? 'Any language' : plainName(code); to.append(o); }, often = document.createElement('optgroup'), rest = document.createElement('optgroup');
-  often.label = 'Often used'; rest.label = 'All'; for (const c of ['auto', 'de', 'hr', 'ko']) add(c, often); for (const c of [...LANGUAGES].sort((a, b) => plainName(a).localeCompare(plainName(b)))) if (!['de', 'hr', 'ko'].includes(c)) add(c, rest);
-  $(id).append(often, rest); $(id).value = cfg.main;
+  often.label = 'Often used'; rest.label = 'All'; const top = store.get('often', 'de,hr,ko').split(','); for (const c of ['auto', ...top]) add(c, often); for (const c of [...new Set(['de', 'hr', 'ko', ...LANGUAGES])].sort((a, b) => plainName(a).localeCompare(plainName(b)))) if (!top.includes(c)) add(c, rest);
+  $(id).append(often, rest); $(id).value = cfg.main; $(id).classList.toggle('set', cfg.main !== 'auto');
 }
+$('main2').onchange = () => {
+  cfg.main = $('main2').value; store.set('main', cfg.main); $('main2').classList.toggle('set', cfg.main !== 'auto'); $('main2').blur(); log(`language: ${cfg.main}`);
+  if (cfg.main !== 'auto') store.set('often', [cfg.main, ...store.get('often', 'de,hr,ko').split(',').filter(c => c !== cfg.main)].slice(0, 5).join(','));
+  profileAt = 0; if (ses && phase === 'on') { ses.live.renewed = -1e9; ses.live.renew('another language', true); }
+};
 const sizes = v => { for (const b of $('size').children) b.setAttribute('aria-checked', b.value === v); };
 $('size').onclick = e => { const b = e.target.closest('button'); if (b) sizes(b.value); };
 function openSettings() {
   $('key2').value = cfg.key; $('topic').value = cfg.topic; $('names').value = cfg.names;
-  $('main2').value = cfg.main; $('voice').value = cfg.voice; sizes(cfg.size); $('orig').checked = cfg.orig === 'on';
-  $('copyKey').hidden = !cfg.key || !!shell; $('test').disabled = $('tryVoice').disabled = !cfg.key || phase !== 'idle'; $('hear').disabled = !lastSound || lastSound.total < SR;
+  $('voice').value = cfg.voice; sizes(cfg.size); $('orig').checked = cfg.orig === 'on';
+  $('copyKey').hidden = !cfg.key || !!shell; if (!testing) lock(); $('hear').disabled = !lastSound || lastSound.total < SR;
   $('until').hidden = !mic.until; if (mic.until) $('until').textContent = `This app opens until ${untilWhen()}. Then import it again with your Mac. Your settings stay.`;
   if (!$('settings').open) $('settings').showModal();
 }
@@ -1809,10 +1907,10 @@ $('gear').onclick = openSettings;
 $('done').onclick = () => $('settings').close();
 $('settings').addEventListener('click', e => { if (e.target === $('settings')) $('settings').close(); });
 $('settings').addEventListener('close', () => {
-  const next = { main: $('main2').value, topic: $('topic').value.trim(), names: $('names').value.trim(), voice: $('voice').value, size: $('size').querySelector('[aria-checked=true]').value, orig: $('orig').checked ? 'on' : 'off' };
-  const changed = k => next[k] !== cfg[k], reconnect = ['main', 'topic', 'names', 'voice'].some(changed);
+  const next = { topic: $('topic').value.trim(), names: $('names').value.trim(), voice: $('voice').value, size: $('size').querySelector('[aria-checked=true]').value, orig: $('orig').checked ? 'on' : 'off' };
+  const changed = k => next[k] !== cfg[k], reconnect = ['topic', 'names', 'voice'].some(changed);
   Object.assign(cfg, next);
-  store.set('main', cfg.main); store.set('topic', cfg.topic); store.set('names', cfg.names); store.set('voice3', cfg.voice); store.set('size', cfg.size); store.set('orig', cfg.orig);
+  store.set('topic', cfg.topic); store.set('names', cfg.names); store.set('voice3', cfg.voice); store.set('size', cfg.size); store.set('orig', cfg.orig);
   if (reconnect) { profileAt = 0; if (ses && phase === 'on') { ses.live.renewed = -1e9; ses.live.renew('settings changed', true); } }
   const typed = $('key2').value.trim(); if (typed !== cfg.key) saveKey(typed, $('say2')).then(ok => { if (!ok && typed) { openSettings(); $('keyBox').open = true; $('key2').value = typed; } });
   screen(); cap.measure();
@@ -1831,19 +1929,20 @@ async function saveKey(raw, out) {
     else say(`Saved. Google couldn’t be asked just now: ${WHY[r.kind]}.`, '');
   } else say(`${WHY[r.kind]}. Google’s answer: ${r.message}`, 'bad');
   log(`key: ${r.ok ? 'works' : r.kind + ', ' + r.message}`);
-  screen(); $('test').disabled = !cfg.key || phase !== 'idle' || testing;
+  screen(); if (!testing) lock();
   return good;
 }
 $('save1').onclick = () => saveKey($('key1').value, $('say1'));
 $('save2').onclick = () => saveKey($('key2').value, $('say2'));
 $('copyKey').onclick = async () => { let t = 'Copied. Paste it in the iPhone app'; try { await navigator.clipboard.writeText(cfg.key); } catch { t = 'Safari didn’t allow copying'; } $('copyKey').textContent = t; setTimeout(() => $('copyKey').textContent = 'Copy the key for the iPhone app', 3000); };      // the app has a memory of its own
 
-$('copy').onclick = async () => {
+async function copyLog(btn) {
   const text = [...logLines, ...(ses ? [`still ${phase === 'on' ? 'listening' : 'finishing'} at ${(now() / 1000).toFixed(1)}`, ...ses.report()] : [])].join('\n');
   try { await navigator.clipboard.writeText(text); }
   catch { const t = document.createElement('textarea'); t.value = text; $('settings').append(t); t.select(); document.execCommand('copy'); t.remove(); }
-  $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy log', 1600);
-};
+  const label = btn.dataset.label ||= btn.textContent; btn.textContent = 'Copied'; setTimeout(() => btn.textContent = label, 1600);
+}
+$('copy').onclick = () => copyLog($('copy'));
 
 let replay = null;
 $('hear').onclick = () => {
@@ -1887,7 +1986,7 @@ async function listen(pcm, only = null, onVoice = () => {}) {
     await sleep(40); asleep();
   }
   for (const end = got.last = now(); now() - end < 9000 && !got.wrong && !halt && now() - got.last < 3200;) { say(SILENCE); await sleep(100); asleep(); }
-  got.sent = live.sent; got.back = live.got; live.kill(); got.first = got.first ? (got.first - t) / 1000 : 0; return got;
+  got.step = live.step; got.sent = live.sent; got.back = live.got; live.kill(); got.first = got.first ? (got.first - t) / 1000 : 0; return got;
 }
 // How many seconds after it was said does something come back, on average?
 function behind(T, parts) {
@@ -1907,13 +2006,25 @@ function compare(texts, heard, lang) {
   return { heard: Math.max(0, 100 * (1 - D[n][m] / n)), starts };
 }
 
+// What both tests share: the card with the result, the time left, and the button to stop.
+const lock = but => { for (const id of ['test', 'noisy', 'tryVoice']) $(id).disabled = testing ? id !== but : !cfg.key || phase !== 'idle'; };
+const recording = async name => { const r = await fetch(`check/test-${name}.mp3?v=${VERSION}`); if (!r.ok) throw new Error('A test recording is missing'); const b = await new OfflineAudioContext(1, SR, SR).decodeAudioData(await r.arrayBuffer()), x = b.getChannelData(0), y = new Int16Array(x.length); for (let i = 0; i < x.length; i++) y[i] = clamp(x[i], -1, 1) * 32767; return y; };
+function testCard(btn, name, all) {
+  const box = $('results'), el = (tag, text, to) => { const e = document.createElement(tag); if (text) e.textContent = text; if (to) to.append(e); return e; }, label = btn.textContent, t0 = now(); box.textContent = '';
+  testing = true; halt = false; lock(btn.id); screen(); keepAwake(true); log(`${name} v${VERSION}`);
+  const card = el('div', '', box); card.className = 'res'; const c = { el, all, state: el('b', 'Loading the recordings…', card), table: el('table', '', card), note: el('div', '', card) };
+  const clock = setInterval(() => { btn.textContent = halt ? 'Stopping…' : `Stop (${Math.max(1, Math.round((c.all - (now() - t0) / 1000) / 5) * 5)} s left)`; }, 500);
+  c.end = good => {
+    if (good) { const b = el('button', 'Copy the result for Claude', card); b.className = 'btn main'; b.onclick = () => copyLog(b); }
+    clearInterval(clock); testing = halt = false; btn.textContent = label; lock(); try { if (wake) wake.release(); } catch {} wake = null; screen();
+  };
+  return c;
+}
+
 async function runTest() {
   if (testing) { halt = true; return; }
   if (phase !== 'idle' || !cfg.key) return;
-  testing = true; halt = false; $('tryVoice').disabled = true; screen(); keepAwake(); log(`accuracy test v${VERSION}`);
-  const box = $('results'), el = (tag, text, to) => { const e = document.createElement(tag); if (text) e.textContent = text; if (to) to.append(e); return e; }; box.textContent = '';
-  const card = el('div', '', box); card.className = 'res'; const state = el('b', 'Loading the recordings…', card), table = el('table', '', card), note = el('div', '', card), score = {}, t0 = now(); let all = 48;
-  const clock = setInterval(() => { $('test').textContent = halt ? 'Stopping…' : `Stop (${Math.max(1, Math.round((all - (now() - t0) / 1000) / 5) * 5)} s left)`; }, 500);
+  const c = testCard($('test'), 'accuracy test', 48), { el, state, table, note } = c, score = {};
   const show = () => {
     table.textContent = ''; const head = el('tr', '', table); el('th', '', head); el('th', 'Heard right', head); el('th', 'Voice behind', head);
     for (const l in CLIPS) { const row = el('tr', '', table), x = score[l]; el('td', CLIPS[l], row); el('td', !x ? '…' : x.wrong ? '–' : `${x.heard.toFixed(0)} %`, row); el('td', x && !x.wrong ? `${x.behind.toFixed(1)} s` : '', row); }
@@ -1921,8 +2032,7 @@ async function runTest() {
   let wrong = '';
   try {
     const texts = await (await fetch(`check/texts.json?v=${VERSION}`)).json();
-    const load = async name => { const r = await fetch(`check/${name}.mp3?v=${VERSION}`); if (!r.ok) throw new Error('A test recording is missing'); const b = await new OfflineAudioContext(1, SR, SR).decodeAudioData(await r.arrayBuffer()), x = b.getChannelData(0), y = new Int16Array(x.length); for (let i = 0; i < x.length; i++) y[i] = clamp(x[i], -1, 1) * 32767; return y; };
-    const sound = {}; for (const l in CLIPS) sound[l] = await load(`test-${l}`);
+    const sound = {}; for (const l in CLIPS) sound[l] = await recording(l);
     const one = async l => {
       const g = await listen(sound[l], PLAIN), T = texts[l]; if (halt) return;
       if (!g.english && !g.wrong) g.wrong = 'nothing came back';
@@ -1931,29 +2041,78 @@ async function runTest() {
     };
     for (let again = 0; again < 4 && !halt; again++) {
       for (const l in CLIPS) delete score[l]; show(); state.textContent = 'Listening…' + (again ? ' Once more, because the app was closed' : ''); const from = now(); await Promise.all(Object.keys(CLIPS).map(one));
-      if (Object.values(score).some(x => x.wrong === 'asleep')) { log('test: the app was in the background, starting again'); while (document.hidden && !halt) await sleep(300); all += (now() - from) / 1000; keepAwake(); continue; }
-      for (const l in CLIPS) if (score[l] && score[l].wrong && !halt) { all += 45; await one(l); }      // that many at once may be too much for a free key: try again alone
+      if (Object.values(score).some(x => x.wrong === 'asleep')) { log('test: the app was in the background, starting again'); while (document.hidden && !halt) await sleep(300); c.all += (now() - from) / 1000; keepAwake(true); continue; }
+      for (const l in CLIPS) if (score[l] && score[l].wrong && !halt) { c.all += 45; await one(l); }      // that many at once may be too much for a free key: try again alone
       const bad = Object.values(score).find(x => x.wrong); if (bad) wrong = bad.wrong; break;
     }
   } catch (e) { wrong = e.message; log(`test stopped: ${e.message}`); }
   const good = Object.values(score).filter(x => !x.wrong);
   state.textContent = halt ? 'Stopped' : !good.length ? 'The test stopped' : `Heard ${(good.reduce((n, x) => n + x.heard, 0) / good.length).toFixed(0)} % right`;
   if (!good.length) table.textContent = '';
-  note.textContent = !good.length ? wrong : 'Words heard correctly, and how far the English voice is behind the speaker.' + (halt ? '' : ' Copy the log below and send it to Claude.');
-  clearInterval(clock); testing = halt = false; $('test').textContent = 'Start the accuracy test'; $('tryVoice').disabled = false; try { if (wake) wake.release(); } catch {} wake = null; screen();
+  note.textContent = !good.length ? wrong : 'Words heard correctly, and how far the English voice is behind the speaker.';
+  c.end(good.length);
 }
 $('test').onclick = runTest;
+
+// ───────────────────────── the same in noise: how much does Google understand in a crowded bus? ─────────────────────────
+const power = x => { let p = 0, h = 0, e = 0; for (const v of x) { h = v - p + 0.942 * h; p = v; e += h * h; } return Math.sqrt(e / x.length) || 1; };      // loudness without the rumble below a voice, as in Place
+// Engine and air, and many voices at once, made out of the other recordings. Always the same, so that results can be compared. Its loudness is 1.
+function crowd(n, clips) {
+  let seed = 7; const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff, people = new Float32Array(n), engine = new Float32Array(n);
+  for (let k = 0; k < 14; k++) { const c = clips[k % clips.length], at = Math.floor(rnd() * c.length), g = (0.6 + 0.8 * rnd()) / power(c); for (let i = 0; i < n; i++) people[i] += c[(at + i) % c.length] * g; }
+  for (let i = 0, a = 0; i < n; i++) { a += (rnd() - 0.5 - a) * 0.15; engine[i] = a; }
+  const p = 0.8 / power(people), e = 0.6 / power(engine); return people.map((v, i) => v * p + engine[i] * e);
+}
+const SPEAKERS = { de1: ['de', 'German', 'de-DE'], hr: ['hr', 'Croatian', 'hr-HR'] }, PLACES = { quiet: 'Quiet', loud: 'Loud', very: 'Very loud' }, ABOVE = { loud: 8, very: 2, two: 6 };      // how many dB the voice is above the noise, or above a second conversation
+const HOW = {
+  any: () => PLAIN, told: c => [{ ...PLAIN[0], tell: c }], firm: (c, _, name) => [{ ...PLAIN[0], tell: `The speakers speak ${name}.` }], codes: (c, region) => [{ ...PLAIN[0], tell: c, codes: [region] }, { ...PLAIN[0], tell: c }],
+};
+async function noiseTest() {
+  if (testing) { halt = true; return; }
+  if (phase !== 'idle' || !cfg.key) return;
+  const jobs = [['loud', 'told'], ['loud', 'any'], ['very', 'told'], ['very', 'any'], ['quiet', 'any'], ['two', 'told'], ['very', 'firm'], ['very', 'codes']].flatMap(([place, how]) => Object.keys(SPEAKERS).map(l => ({ l, place, how, tries: 0 })));
+  const c = testCard($('noisy'), 'noise test', 185), { el, state, table, note } = c, score = {}; let wrong = '', got = 0;
+  const show = () => {
+    table.textContent = ''; const head = el('tr', '', table); el('th', '', head); for (const p in PLACES) el('th', PLACES[p], head);
+    for (const l in SPEAKERS) for (const how of ['any', 'told']) { const row = el('tr', '', table), name = el('td', SPEAKERS[l][1], row); el('small', how === 'any' ? 'Any language' : 'Chosen at the top', name); for (const p in PLACES) { const x = score[l + p + how]; el('td', p === 'quiet' && how === 'told' ? '' : x === undefined ? '…' : x < 0 ? '–' : `${x.toFixed(0)} %`, row); } }
+  };
+  try {
+    const texts = await (await fetch(`check/texts.json?v=${VERSION}`)).json(), clips = {}, noise = {}; for (const l of ['de1', 'hr', 'fast', 'ko', 'mix']) clips[l] = Float32Array.from(await recording(l), v => v / 32768);
+    for (const l in SPEAKERS) { noise[l] = crowd(clips[l].length, Object.keys(clips).filter(k => k !== l).map(k => clips[k])); await sleep(30); }
+    const mix = (l, place) => {
+      const x = clips[l], n = x.length, bus = 10 ** (-31 / 20), one = bus / power(x), voice = one * 10 ** ((ABOVE[place] || 8) / 20), z = noise[l];
+      return Int16Array.from(x, (v, i) => clamp(v * voice + (place === 'quiet' ? 0 : place === 'two' ? x[(i + (n >> 1)) % n] * one : z[i] * bus), -1, 1) * 32767);        // two: other sentences in the same language, from twice the distance
+    };
+    show(); state.textContent = 'Listening…'; const all = jobs.length;
+    const work = async () => {
+      for (let j; !halt && (j = jobs.shift());) {
+        const { l, place, how } = j, [code, name, region] = SPEAKERS[l], g = await listen(mix(l, place), HOW[how](code, region, name)); if (halt) return;
+        if (g.wrong === 'asleep') { log('test: the app was in the background, starting again'); jobs.unshift(j); c.all += 12; while (document.hidden && !halt) await sleep(300); keepAwake(true); continue; }
+        if ([WHY.key, WHY.region].includes(g.wrong)) { wrong = g.wrong; jobs.length = 0; return; }                                                  // no use trying the others
+        if ((g.wrong || !g.english) && !j.tries++) { c.all += 12; jobs.push(j); await sleep(1500); continue; }                                    // once more, a connection can be deaf from the start
+        const T = texts[l], r = compare(T.text, g.heard, l), key = l + place + how; score[key] = g.wrong ? -1 : r.heard; if (g.wrong) wrong = g.wrong; got++; state.textContent = `Listening… ${got} of ${all}`; show();
+        log(`noise ${name}, ${(PLACES[place] || 'second conversation').toLowerCase()}, ${how}: ${g.wrong || `heard ${r.heard.toFixed(0)} %, first words ${r.starts} of ${T.text.length}, translation ${chrf(g.english, T.ref.join(' ')).toFixed(0)}, first English after ${(g.first - T.starts[0]).toFixed(1)} s${g.step ? ', but these settings were refused' : ''}`}${g.wrong ? '' : `\n   heard: ${g.heard.trim() || '-'}\n   English: ${g.english.trim() || '-'}`}`);
+      }
+    };
+    await Promise.all([0, 1, 2, 3].map(k => sleep(k * 400).then(work)));
+  } catch (e) { wrong = e.message; log(`test stopped: ${e.message}`); }
+  const best = Object.keys(SPEAKERS).map(l => [SPEAKERS[l][1], score[l + 'loudtold']]).filter(x => x[1] >= 0), any = Object.values(score).some(x => x >= 0);
+  state.textContent = halt ? 'Stopped' : !any ? 'The test stopped' : best.length ? `In a loud place: ${best.map(([n, x]) => `${n} ${x.toFixed(0)} %`).join(', ')}` : 'Done'; if (!any) table.textContent = '';
+  const two = Object.keys(SPEAKERS).filter(l => score[l + 'twotold'] >= 0).map(l => `${SPEAKERS[l][1]} ${score[l + 'twotold'].toFixed(0)} %`);
+  note.textContent = !any ? wrong : 'Share of words heard right. Loud: the voice is clearly stronger than the crowd around it. Very loud: both are nearly equal, as from twice the distance.' + (two.length ? ` With a second conversation twice as far away: ${two.join(', ')}.` : ''); c.end(any);
+}
+$('noisy').onclick = noiseTest;
 
 $('tryVoice').onclick = async () => {
   if (testing || phase !== 'idle' || !cfg.key) return;
   const ctx = shell ? { resume: async () => {}, close: async () => shell({ do: 'close' }) } : newContext(0), out = $('sayVoice'), pick = $('voice').value; ctx.resume().catch(() => {});                 // has to start with the tap
-  testing = true; halt = false; $('tryVoice').disabled = $('test').disabled = true; screen(); out.className = 'say'; out.textContent = 'Translating a German recording…'; cfg.voice = pick; store.set('voice3', pick); profileAt = 0;
+  testing = true; halt = false; lock(); screen(); out.className = 'say'; out.textContent = 'Translating a German recording…'; cfg.voice = pick; store.set('voice3', pick); profileAt = 0;
   try {
     voice.reset(); await voice.attach(ctx); const file = await fetch(`check/de.wav?v=${VERSION}`), g = await listen(new Int16Array((await file.arrayBuffer()).slice(44)), null, (p, pace) => voice.play(p, pace));
     await voice.drain(9000); await voice.report(); const used = g.voice || 'same';
     out.textContent = g.wrong || (used === pick ? 'That was it. Pick another one to compare.' : `Google doesn’t offer ${pick} here, so that was ${used === 'same' ? 'a voice like the speaker’s' : used}.`); out.className = 'say' + (g.wrong ? ' bad' : '');
   } catch (e) { out.textContent = `That didn’t work (${e.message}).`; out.className = 'say bad'; }
-  voice.detach(); ctx.close().catch(() => {}); testing = false; $('tryVoice').disabled = $('test').disabled = false; screen();
+  voice.detach(); ctx.close().catch(() => {}); testing = false; lock(); screen();
 };
 
 // ───────────────────────── updates ─────────────────────────
