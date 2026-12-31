@@ -222,7 +222,7 @@
         <h3>Test the translation</h3>
         <p class="note">Runs public recordings in several languages through the translator, without playing them. Takes about a minute. Keep the app open.</p>
         <button id="test" class="btn">Start the accuracy test</button>
-        <p class="note" style="margin-top:18px">The same in a crowded bus, with German and Croatian speakers. Takes about three minutes and 60 MB, so better on Wi‑Fi.</p>
+        <p class="note" style="margin-top:18px">The same in a crowded bus, in German and Croatian, and once more with Google’s new listening model. Takes about four minutes and 60&nbsp;MB, so better on Wi‑Fi.</p>
         <button id="noisy" class="btn">Start the noise test</button>
         <div id="results"></div>
       </div>
@@ -252,7 +252,7 @@
 
 <script>
 'use strict';
-const VERSION = '2.1';
+const VERSION = '2.2';
 const SR = 16000;                                   // Google wants 16 kHz mono PCM
 const HOST = 'generativelanguage.googleapis.com';
 const API = `https://${HOST}/v1beta/models/`;
@@ -367,7 +367,7 @@ function chrf(hyp, ref) {                                                       
 // What Google's live translator understands. Bosnian, Croatian and Serbian are nearly the same and often confused, so they count as one.
 const LANGUAGES = 'af ak sq am ar hy az eu be bn bg my ca zh hr cs da nl et fil fi fr gl ka de el gu ha he hi hu is id it ja jv kn kk km rw ko lo lv lt mk ms ml mr mn ne no fa pl pt pa ro ru sr sd si sk sl es su sw sv ta te th tr uk ur uz vi zu'.split(' ');
 const SOUTH = new Set(['hr', 'sr', 'bs', 'sh']);
-const lang2 = code => { const c = String(code || '').toLowerCase().split(/[-_]/)[0]; return SOUTH.has(c) ? (cfg.main === 'sr' ? 'sr' : 'hr') : c === 'nb' ? 'no' : c; };
+const lang2 = code => { const c = String(code || '').toLowerCase().split(/[-_]/)[0]; return SOUTH.has(c) ? (expected().includes('sr') ? 'sr' : 'hr') : c === 'nb' ? 'no' : c; };
 let langNames = null; try { langNames = new Intl.DisplayNames(['en'], { type: 'language' }); } catch {}
 const plainName = code => { try { return langNames && code ? langNames.of(code) : ''; } catch { return ''; } }, langName = code => plainName(lang2(code));
 
@@ -474,12 +474,12 @@ class Ears {
 }
 
 // In a quiet place loudness is enough to tell when somebody speaks, see Vad. In a loud one the detector decides instead, and this also measures how far the
-// voices stand out from the noise. Google understands little when that is less than about 5 dB, and out of mere noise it makes up sentences.
+// voices stand out from the noise. Google understands little when that is only one or two dB, and out of mere noise it makes up sentences.
 let hearing = null;                                                                    // the detector's numbers, loaded once
 fetch('check/ears.bin').then(r => r.ok ? r.arrayBuffer() : null).then(b => { hearing = b; }).catch(() => {});
 const dB = p => 10 * Math.log10(p + 1e-12);
 class Place {
-  constructor() { Object.assign(this, { ears: null, px: 0, hp: 0, e: 0, k: 0, es: [], last: [], noise: null, voice: null, nn: 0, nv: 0, snr: null, loud: false, bad: false, low: 0, since: 9, maybe: 9, calm: 0, talk: 0, told: '' }); }
+  constructor() { Object.assign(this, { ears: null, px: 0, hp: 0, e: 0, k: 0, es: [], last: [], noise: null, voice: null, nn: 0, nv: 0, snr: null, loud: false, hard: false, bad: false, low: { hard: 0, bad: 0 }, since: 9, maybe: 9, calm: 0, talk: 0, told: '' }); }
   // A tenth of a second: as it came from the microphone, and at normal volume.
   hear(raw, pcm) {
     const t = now(); this.secs = (this.secs || 0) + pcm.length / SR;
@@ -497,8 +497,9 @@ class Place {
     this.since = p > 0.5 ? 0 : this.since + 0.032; this.maybe = p > 0.3 ? 0 : this.maybe + 0.032;
     const n = this.noise === null ? -99 : dB(this.noise); this.loud = n > (this.loud ? -50 : -46);
     if (this.voice !== null && this.noise !== null) this.snr = dB(Math.max(this.voice / this.noise - 1, 0.03));
-    if (!this.loud) this.bad = false; else if (p > 0.6 && this.snr !== null) { this.low = this.snr < 4 ? this.low + 0.032 : this.snr > 5.5 ? 0 : this.low; this.bad = this.low > 0.8; }
-    const tell = !this.loud ? '' : this.bad ? 'too loud' : 'loud'; if (tell !== this.told) { this.told = tell; log(`place: ${tell || 'quiet again'}, noise ${n.toFixed(0)} dB${this.snr === null ? '' : `, voices ${this.snr.toFixed(0)} dB above it`}`); }
+    // On his phone Google heard 85 to 89 % of the words when the voice was 8 dB above the noise, and 32 to 72 % at 2 dB. Below that hardly anything is right.
+    if (!this.loud) this.hard = this.bad = false; else if (p > 0.6 && this.snr !== null) for (const [k, lo, hi] of [['hard', 5, 6.5], ['bad', 1.2, 2.8]]) { this.low[k] = this.snr < lo ? this.low[k] + 0.032 : this.snr > hi ? 0 : this.low[k]; this[k] = this.low[k] > 0.8; }
+    const tell = !this.loud ? '' : this.bad ? 'too loud' : this.hard ? 'loud, hard to hear' : 'loud'; if (tell !== this.told) { this.told = tell; log(`place: ${tell || 'quiet again'}, noise ${n.toFixed(0)} dB${this.snr === null ? '' : `, voices ${this.snr.toFixed(0)} dB above it`}`); }
   }
   get unsure() { return this.loud && (this.bad || this.since > 7); }                      // too much noise, or words although nobody has spoken for a while
   report() { return `place: noise ${this.noise === null ? '-' : dB(this.noise).toFixed(0)} dB, voices ${this.snr === null ? '-' : this.snr.toFixed(0)} dB above it, speech found ${this.talk.toFixed(0)} s${this.ears ? ` (detector: ${(this.cost / this.secs).toFixed(0)} ms per second)` : ', detector missing'}`; }
@@ -805,11 +806,48 @@ class Mic {
   close(hold) { this.gen++; this.wanted = false; this.unwire(hold); stopStream(this.stream); this.stream = null; }
 }
 
+// ───────────────────────── which language to expect ─────────────────────────
+// Told that people speak Croatian, Google heard 89 % of the words in a loud place, and only 50 % when it had to find out by itself, because it took them for Slovenian, Russian or
+// Portuguese (31 December). So "Any language" begins with the language of the country the phone is in, going by its time zone, and goes on with what is really spoken there.
+// Google is always told that any other language can come up as well.
+const HERE = Object.fromEntries(`hr Zagreb Sarajevo|sr Belgrade Podgorica|sl Ljubljana|mk Skopje|bg Sofia|sq Tirane|ro Bucharest Chisinau|hu Budapest|cs Prague|sk Bratislava|pl Warsaw|uk Kyiv Kiev|ru Moscow Samara Kaliningrad Volgograd Yekaterinburg Omsk Novosibirsk
+de Berlin Vienna Busingen Vaduz|de,fr Zurich Luxembourg|nl Amsterdam|nl,fr Brussels|fr Paris Monaco Reunion Dakar Abidjan Martinique Guadeloupe|it Rome San_Marino Vatican|es Madrid Canary Ceuta Mexico_City Cancun Monterrey Tijuana Bogota Lima Santiago Buenos_Aires Cordoba Montevideo Caracas Guayaquil La_Paz Panama Costa_Rica Guatemala El_Salvador Havana Santo_Domingo Asuncion Managua Tegucigalpa
+pt Lisbon Madeira Azores Sao_Paulo Bahia Fortaleza Recife Manaus Belem|el Athens Nicosia|tr Istanbul|lt Vilnius|lv Riga|et Tallinn|fi Helsinki|sv Stockholm|no Oslo Longyearbyen|da Copenhagen|is Reykjavik|he Jerusalem|fa Tehran|hy Yerevan|ka Tbilisi|az Baku|uz Tashkent Samarkand
+ar,fr Casablanca El_Aaiun Algiers Tunis|ar Cairo Tripoli Khartoum Riyadh Dubai Qatar Kuwait Bahrain Muscat Baghdad Amman Beirut Damascus Aden Gaza Hebron|am Addis_Ababa|sw Dar_es_Salaam|ko Seoul|ja Tokyo|zh Shanghai Urumqi Taipei Hong_Kong Macau|th Bangkok|vi Ho_Chi_Minh Saigon|id Jakarta Makassar Jayapura
+ms Kuala_Lumpur|hi Kolkata Calcutta|ur Karachi|bn Dhaka|ne Kathmandu Katmandu|si Colombo|km Phnom_Penh|lo Vientiane|my Yangon Rangoon|mn Ulaanbaatar`.split(/[|\n]/).flatMap(x => { const [l, ...towns] = x.split(' '); return towns.map(t => [t, l.split(',')]); }));
+const town = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone.split('/').pop(); } catch { return ''; } }, here = () => HERE[town()] || [];
+// Where people speak something quite different from what is written, Google gets the exact name.
+const DIALECT = { Casablanca: { ar: 'Moroccan Arabic' }, El_Aaiun: { ar: 'Moroccan Arabic' }, Algiers: { ar: 'Algerian Arabic' }, Tunis: { ar: 'Tunisian Arabic' }, Cairo: { ar: 'Egyptian Arabic' }, Zurich: { de: 'Swiss German' } };
+const exactName = code => (DIALECT[town()] || {})[code] || langName(code);
+
+let lead = [];                                                                         // in "Any language": what to expect
+const expected = () => cfg.main === 'auto' ? lead : [cfg.main], tellNow = () => expected().join(',');
+const oftenUsed = () => store.get('often', 'de,hr,ko').split(',');
+const recent = [];                                                                     // the languages of the last sentences
+function firstGuess() { recent.length = 0; let s = null; try { s = JSON.parse(store.get('lead', 'null')); } catch {} lead = s && s.town === town() && Date.now() - s.at < 6 * 3600e3 ? [s.lang] : here().filter(l => l !== 'en'); nameAuto(); }
+// A sentence has been heard for certain. When most of the last ones are in the same language, that one is expected from now on.
+function learn(lang, n) {
+  if (cfg.main !== 'auto' || !lang || lang === 'en') return;
+  const t = now(), sum = l => l.reduce((s, x) => s + x.n, 0); recent.push({ lang, n: clamp(n, 0, 12), t }); while (recent.length > 6 || t - recent[0].t > 120000) recent.shift();
+  const same = recent.filter(x => kin(x.lang, lang)), mine = sum(same); if (same.length < 2 || mine < 9 || mine < sum(recent) * 0.65) return;
+  const by = {}; for (const x of same) by[x.lang] = (by[x.lang] || 0) + x.n; const top = Object.keys(by).sort((a, b) => by[b] - by[a])[0];
+  // Close relatives are easily mixed up: Croatian comes as Slovenian, too. Then the one that is usual here is meant, unless the other one stays.
+  const usual = [...(lead.length === 1 ? lead : []), ...here(), ...oftenUsed()].find(c => kin(c, lang)), l = !usual || (same.length > 3 && by[top] >= mine * 0.8) ? top : usual;
+  if (lead.length === 1 && lead[0] === l) return;
+  lead = [l]; store.set('lead', JSON.stringify({ lang: l, town: town(), at: Date.now() })); log(`language: expecting ${l} from now on`); nameAuto();                      // Live.tick passes it on
+}
+function nameAuto() { const o = $('main2').querySelector('[value=auto]'), text = lead.length ? `Auto: ${lead.map(plainName).join(', ')}` : 'Any language'; if (o && o.textContent !== text) o.textContent = text; }
+
+// Out of mere noise Google's translator makes up sentences. On 30 December the same one came up again and again, out of Japanese, Vietnamese and Russian that nobody had spoken:
+// "You could try lentil soup, veggie burgers, tofu stir-fry, the possibilities are endless."
+const stock = t => new Set((t.toLowerCase().match(/lentil soup|veggie burger|tofu stir|stir-fried tofu|(vegetarian|veggie) (option|dish)|possibilities are endless/g) || [])).size > 1;
+const KIN = ['hr sr sl mk', 'de lb gsw nl af', 'no da sv nn', 'cs sk pl', 'es pt it gl ca ro', 'ru uk be bg', 'hi ur pa', 'id ms'].map(x => x.split(' ')), kin = (a, b) => a === b || KIN.some(k => k.includes(a) && k.includes(b));      // easily taken for each other
+
 // ───────────────────────── live translation (Google Live API) ─────────────────────────
 const FAST = 'gemini-4-live-translate', OLDER = 'gemini-3.5-live-translate-preview';
 function profiles() {                                                                 // tried in order; a refused one is not tried again
   const v = cfg.voice === 'same' ? '' : cfg.voice, names = nameList().length > 0 || !!cfg.topic.trim(), k = v && 'Kore';
-  const tell = cfg.main === 'auto' ? '' : cfg.main, list = [{ model: FAST, tell, names, voice: v }, { model: FAST, tell, names, voice: k }, { model: FAST, voice: k }, { model: FAST }, { model: OLDER }];
+  const tell = tellNow(), list = [{ model: FAST, tell, names, voice: v }, { model: FAST, tell, names, voice: k }, { model: FAST, voice: k }, { model: FAST }, { model: OLDER }];
   return list.filter((p, i) => list.findIndex(q => q.model === p.model && !q.tell === !p.tell && !q.names === !p.names && (q.voice || '') === (p.voice || '')) === i);
 }
 let profileAt = 0, slowUntil = +store.get('slow', 0);
@@ -823,7 +861,7 @@ function setupFor(p) {
   };
   if (p.voice) setup.generationConfig.speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: p.voice } } };
   const only = 'Output only the translation with no commentary or explanations', told = [];
-  if (p.tell) told.push(`${p.tell.length > 3 ? p.tell : `The speakers are expected to speak ${langName(p.tell)} most of the time, but any other language can come up.`} ${only}.`);
+  if (p.tell) told.push(`The speakers are expected to speak ${p.tell.split(',').map(exactName).join(' or ')} most of the time, but any other language can come up. ${only}.`);
   if (p.names) told.push(`Use these exact spellings for names, institutions, acronyms, and terms when they appear in the speech. ${only}:`, ...nameList(), ...(cfg.topic.trim() ? [`Topic of the conversation: ${cfg.topic.trim()}`] : []));
   if (told.length) setup.systemInstruction = { parts: [{ text: told.join('\n') }] };
   return { setup };
@@ -854,7 +892,7 @@ class Live {
     const list = this.only || profiles(), p = list[Math.min(this.only ? this.step : profileAt, list.length - 1)];
     const c = this.opening = { p, planned, ready: false, born: now(), lastSent: 0, lastText: 0, waiting: 0, heard: '', talk: 0, talkFrom: 0, queue: null, after: null, pace: paceOf(p), slow: null, sent: 0, got: 0, flow: [], ratio: 1, slowAt: 0, least: 99, owesAt: 0 };
     if (c.pace > 1) c.slow = new Stretch();
-    log(`live: connecting to ${p.model} ×${c.pace}${p.names ? ' + names' : ''}${p.tell ? ` + ${p.tell.length > 3 ? 'languages' : 'mostly ' + p.tell}` : ''}${p.codes ? ' + codes' : ''}${p.voice ? ' + ' + p.voice : ''} (${why})`);
+    log(`live: connecting to ${p.model} ×${c.pace}${p.names ? ' + names' : ''}${p.tell ? ` + mostly ${p.tell}` : ''}${p.codes ? ' + codes' : ''}${p.voice ? ' + ' + p.voice : ''} (${why})`);
     try { c.ws = new WebSocket(`${WS_URL}?key=${encodeURIComponent(this.key)}`); }
     catch (e) { this.opening = null; return this.fatal('key', e.message); }
     // Replies are binary frames. Read as Blobs they finish out of order and scramble the words.
@@ -1003,6 +1041,7 @@ class Live {
     if (t - (c.lastSent || c.readyAt) > 40000) this.push(c, SILENCE);                    // Google hangs up after two quiet minutes
     if (c.ws.bufferedAmount > 90000) { c.jam ||= t; if (t - c.jam > 4000) { c.jam = t; this.renew('upload is stuck'); } } else c.jam = 0;
     if (!this.only) this.keepsUp(c, silence);
+    if (!this.only && 'tell' in c.p && c.p.tell !== tellNow() && c.ready) this.renew('another language', true);      // see learn()
     if (c.waiting && c.heard.length > 12 && t - c.waiting > 8000) { c.waiting = t; this.renew('heard speech but got no translation'); }
     if (c.lastText > c.talkFrom) { c.talkFrom = c.lastText; c.talk = 0; this.patience = 6; }
     if (speaking && !hopeless) c.talk += 0.2;                                            // too much noise: another connection wouldn't understand it either
@@ -1092,7 +1131,7 @@ class Backup {
   }
 
   body(pcm, before) {
-    const names = nameList(), info = ['The speakers usually talk German, Croatian, Korean or English, but any language is possible.'];
+    const names = nameList(), info = [`The speakers usually talk ${[...new Set([...expected(), ...oftenUsed()])].map(exactName).join(', ')} or English, but any language is possible.`];
     if (cfg.topic.trim()) info.push(`Topic of the conversation: ${cfg.topic.trim()}`);
     if (names.length) info.push(`Names and terms that may come up: ${names.join(', ')}`);
     if (before.length) info.push(`Said just before (for context only, do not repeat):\n${before.map(l => `- ${l}`).join('\n')}`);
@@ -1175,11 +1214,6 @@ function clauses(text) {
 }
 
 const whole = t => t.replace(/(?<!\p{L})(\p{L})-(?=\p{L})/gu, '$1-\u2060');      // S-Bahn, U-Bahn: an invisible sign keeps them on one line
-// Out of mere noise Google's translator makes up sentences. On 30 December the same one came up again and again, out of Japanese, Vietnamese and Russian that nobody had spoken:
-// "You could try lentil soup, veggie burgers, tofu stir-fry, the possibilities are endless."
-const stock = t => new Set((t.toLowerCase().match(/lentil soup|veggie burger|tofu stir|stir-fried tofu|(vegetarian|veggie) (option|dish)|possibilities are endless/g) || [])).size > 1;
-const KIN = ['hr sr sl mk', 'de lb gsw nl af', 'no da sv nn', 'cs sk pl', 'es pt it gl ca ro', 'ru uk be bg', 'hi ur pa', 'id ms'].map(x => x.split(' ')), kin = (a, b) => a === b || KIN.some(k => k.includes(a) && k.includes(b));      // easily taken for each other
-
 class Captions {
   constructor() { this.id = 0; this.lines = []; this.O = []; this.E = []; this.doneAt = this.enAt = this.newest = 0; this.said = { en: '', or: '' }; this.echo = null; this.lang = ''; this.spoken = []; this.nodes = new Map(); this.stick = true; this.dirty = false; this.top = 0; this.aim = null; }
 
@@ -1192,7 +1226,7 @@ class Captions {
 
   // Google now and then writes a sentence down in a language nobody spoke, while its English is right. A language that turns
   // up for the first time among others is taken for such a slip and not shown. When it comes again, it is.
-  trust(lang) { const others = this.spoken.filter(x => x !== lang).length; return !lang || lang === cfg.main || others < 2 || others < this.spoken.length; }
+  trust(lang) { const others = this.spoken.filter(x => x !== lang).length; return !lang || expected().includes(lang) || others < 2 || others < this.spoken.length; }
 
   // One piece of text. It goes on with the last sentence, ends it, or starts new ones.
   add(list, text, lang) {
@@ -1250,6 +1284,7 @@ class Captions {
       if (p.e.length) { this.doneAt = this.sure(p); this.said = { en: p.e[p.e.length - 1].text, or: p.o.length ? p.o[p.o.length - 1].text : '' }; }
       log(`${(p.o[0] && p.o[0].lang) || '?'}: ${p.o.map(x => x.text).join(' ') || '-'} → ${p.e.map(x => x.text).join(' ') || '(not translated)'}${rows.some(x => x.unsure) ? ' [unsure]' : ''}${p.o.length && p.e.length ? ` (${((p.e[p.e.length - 1].t1 - p.o[p.o.length - 1].t1) / 1000).toFixed(1)} s)` : ''}`);
       for (const l of rows) this.put(this.lines, l);
+      for (const o of p.o) if (!o.unsure && !rows.some(x => x.unsure)) learn(o.lang, weight(o) / 5);
       if (this.lines.length > 400) this.lines.splice(0, 100);
       this.draw();
     }
@@ -1747,11 +1782,12 @@ function status() {
 let tipNow = '', tipAt = 0;
 function advice() {
   if (phase !== 'on' || !ses || ses.paused || ses.live.state !== 'ready') return '';
-  const p = ses.place, any = cfg.main === 'auto', min = Math.round(ses.deaf / 60000);
+  const p = ses.place, any = cfg.main === 'auto', free = !expected().length, min = Math.round(ses.deaf / 60000);
   if (ses.deaf > 8000 && Date.now() - ses.backAt < 20000) return `Something else was using the sound, so I heard nothing for ${min > 1 ? `${min} minutes` : min ? 'a minute' : 'a moment'}.`;
   if (p.bad && p.since < 6) return 'Too loud to understand. Hold the bottom of the iPhone closer to the person.';
+  if (p.hard && p.since < 6) return 'Hard to hear. Hold the bottom of the iPhone closer to the person.';
   if (any && cap.muddled()) return 'The language keeps changing. Choose the one spoken here at the top.';
-  return p.loud && p.since > 8 && !(p.snr > 8) ? `It’s loud here. ${any ? 'Choose the language at the top, and hold' : 'Hold'} the bottom of the iPhone close to whoever is talking.` : '';
+  return p.loud && p.since > 8 && !(p.snr > 8) ? `It’s loud here. ${free ? 'Choose the language at the top, and hold' : 'Hold'} the bottom of the iPhone close to whoever is talking.` : '';
 }
 // The empty screen says one thing in many languages, which is what the app is for. While it listens, the first words will come where the greeting was.
 const GREETINGS = [['de', 'Wie geht’s dir?'], ['hr', 'Kako si?'], ['ko', '잘 지내?'], ['fr', 'Comment ça va ?'], ['bar', 'Wia geht’s da?'], ['es', '¿Cómo estás?'], ['ar', 'كيف حالك؟'], ['it', 'Come stai?'], ['tr', 'Nasılsın?'], ['ja', '元気？'], ['pt', 'Como estás?'], ['pl', 'Jak się masz?'], ['uk', 'Як справи?'], ['el', 'Τι κάνεις;'], ['nl', 'Hoe gaat het?'], ['hi', 'कैसे हो?']];
@@ -1815,6 +1851,7 @@ async function keepAwake(must = false) { if (!shell || must) try { if (!wake || 
 async function start() {
   if (phase !== 'idle' || !cfg.key || testing) return;
   note = null; phase = 'starting'; out.begin(); cap.stick = true; cap.aim = null; screen(); keepAwake();
+  if (cfg.main === 'auto') { if (town() !== listed) listLanguages(); firstGuess(); }
   log(`start v${VERSION}, names ${nameList().length}, way to listen: ${cfg.way}`);
   const mine = ses = new Session(cfg.key);                                            // connects while the microphone opens
   try { await mic.open(); }
@@ -1884,14 +1921,17 @@ $('ways').onclick = e => {
 };
 
 // ───────────────────────── settings ─────────────────────────
-for (const id of ['main2']) {
-  const add = (code, to) => { const o = document.createElement('option'); o.value = code; o.textContent = code === 'auto' ? 'Any language' : plainName(code); to.append(o); }, often = document.createElement('optgroup'), rest = document.createElement('optgroup');
-  often.label = 'Often used'; rest.label = 'All'; const top = store.get('often', 'de,hr,ko').split(','); for (const c of ['auto', ...top]) add(c, often); for (const c of [...new Set(['de', 'hr', 'ko', ...LANGUAGES])].sort((a, b) => plainName(a).localeCompare(plainName(b)))) if (!top.includes(c)) add(c, rest);
-  $(id).append(often, rest); $(id).value = cfg.main; $(id).classList.toggle('set', cfg.main !== 'auto');
+let listed = '';
+function listLanguages() {
+  const box = $('main2'), group = (label, codes) => { if (!codes.length) return; const g = document.createElement('optgroup'); g.label = label; for (const c of codes) { const o = document.createElement('option'); o.value = c; o.textContent = c === 'auto' ? 'Any language' : plainName(c); g.append(o); } box.append(g); };
+  const near = here().filter(c => c !== 'en'), often = oftenUsed().filter(c => !near.includes(c)), all = [...new Set(['de', 'hr', 'ko', ...LANGUAGES])].filter(c => !near.includes(c) && !often.includes(c)).sort((x, y) => plainName(x).localeCompare(plainName(y)));
+  listed = town(); box.textContent = ''; group('Found by the app', ['auto']); group('Spoken here', near); group('Often used', often); group('All', all); box.value = cfg.main; box.classList.toggle('set', cfg.main !== 'auto'); nameAuto();
 }
+listLanguages(); firstGuess();
 $('main2').onchange = () => {
   cfg.main = $('main2').value; store.set('main', cfg.main); $('main2').classList.toggle('set', cfg.main !== 'auto'); $('main2').blur(); log(`language: ${cfg.main}`);
   if (cfg.main !== 'auto') store.set('often', [cfg.main, ...store.get('often', 'de,hr,ko').split(',').filter(c => c !== cfg.main)].slice(0, 5).join(','));
+  else firstGuess();
   profileAt = 0; if (ses && phase === 'on') { ses.live.renewed = -1e9; ses.live.renew('another language', true); }
 };
 const sizes = v => { for (const b of $('size').children) b.setAttribute('aria-checked', b.value === v); };
@@ -2054,7 +2094,7 @@ async function runTest() {
 }
 $('test').onclick = runTest;
 
-// ───────────────────────── the same in noise: how much does Google understand in a crowded bus? ─────────────────────────
+// ───────────────────────── the same in noise, and with somebody else listening ─────────────────────────
 const power = x => { let p = 0, h = 0, e = 0; for (const v of x) { h = v - p + 0.942 * h; p = v; e += h * h; } return Math.sqrt(e / x.length) || 1; };      // loudness without the rumble below a voice, as in Place
 // Engine and air, and many voices at once, made out of the other recordings. Always the same, so that results can be compared. Its loudness is 1.
 function crowd(n, clips) {
@@ -2063,43 +2103,95 @@ function crowd(n, clips) {
   for (let i = 0, a = 0; i < n; i++) { a += (rnd() - 0.5 - a) * 0.15; engine[i] = a; }
   const p = 0.8 / power(people), e = 0.6 / power(engine); return people.map((v, i) => v * p + engine[i] * e);
 }
-const SPEAKERS = { de1: ['de', 'German', 'de-DE'], hr: ['hr', 'Croatian', 'hr-HR'] }, PLACES = { quiet: 'Quiet', loud: 'Loud', very: 'Very loud' }, ABOVE = { loud: 8, very: 2, two: 6 };      // how many dB the voice is above the noise, or above a second conversation
-const HOW = {
-  any: () => PLAIN, told: c => [{ ...PLAIN[0], tell: c }], firm: (c, _, name) => [{ ...PLAIN[0], tell: `The speakers speak ${name}.` }], codes: (c, region) => [{ ...PLAIN[0], tell: c, codes: [region] }, { ...PLAIN[0], tell: c }],
-};
+
+// Google's newest models for speech to text (December 2026), made for noisy places. They only listen: no English and no voice. One hears along, the other one gets a finished recording.
+const EAR = 'gemini-transcribe-live-1', EAR_FILE = 'gemini-transcribe-1';
+function hearAlong(pcm, codes) {
+  return new Promise(done => {
+    const got = { heard: '', now: '', first: 0, wrong: '', langs: [] }, born = now(), all = Math.ceil(pcm.length / 1600); let t = 0, n = 0, last = 0, over = false, ended = 0, awake = now(), ws;
+    const finish = why => { if (over) return; over = true; clearInterval(timer); try { ws.close(); } catch {} got.wrong = why || ''; got.heard = `${got.heard} ${got.now}`.trim(); done(got); };
+    const timer = setInterval(() => {
+      const gone = now() - awake > 3000; awake = now(); if (gone) return finish('asleep'); if (halt) return finish();
+      if (!t) { if (now() - born > 12000) finish(navigator.onLine === false ? WHY.offline : 'No connection to Google'); return; }
+      while (n < all && n * 100 <= now() - t) { const x = new Int16Array(1600); x.set(pcm.subarray(n * 1600, n * 1600 + 1600)); ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: toBase64(new Uint8Array(x.buffer)) } } })); n++; }
+      if (n === all && !ended) { ended = last = now(); ws.send(STREAM_END); }
+      if (ended && (now() - last > 3000 || now() - ended > 9000)) finish();
+    }, 50);
+    try { ws = new WebSocket(`${WS_URL}?key=${encodeURIComponent(cfg.key)}`); } catch (e) { return finish(e.message); }
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => ws.send(JSON.stringify({ setup: { model: `models/${EAR}`, generationConfig: { responseModalities: ['TEXT'] }, inputAudioTranscription: { languageCodes: codes } } }));
+    ws.onclose = e => { if (over) return; log(`${EAR}: closed ${e.code} ${(e.reason || '').slice(0, 200)}`); const k = problem(e.code, e.reason || ''); finish(WHY[k] || 'The connection was cut'); };
+    ws.onmessage = e => {
+      let m; try { m = JSON.parse(typeof e.data === 'string' ? e.data : utf8.decode(e.data)); } catch { return; }
+      if (m.setupComplete) { t = now(); return; } if (m.error) log(`${EAR}: ${JSON.stringify(m.error).slice(0, 200)}`);
+      const s = m.serverContent || {}, a = s.interimInputTranscription, b = s.inputTranscription;
+      if (a && a.text) { got.now = a.text; got.first ||= (now() - t) / 1000; last = now(); }
+      if (b && b.text) { got.heard += ` ${b.text}`; got.now = ''; got.first ||= (now() - t) / 1000; last = now(); if (b.languageCode) got.langs.push(b.languageCode); }
+    };
+  });
+}
+async function hearFile(pcm, codes, who) {
+  const t = now(), body = { model: EAR_FILE, input: [{ type: 'audio', data: toBase64(wav(pcm)), mime_type: 'audio/wav' }], generation_config: { transcription_config: { language_codes: codes, mode: who ? { type: 'verbatim', diarization_mode: 'speaker' } : { type: 'verbatim' } } } };
+  try {
+    const r = await fetch(API.replace('models/', 'interactions'), { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key }, body: JSON.stringify(body) }), raw = await r.text(); let j = {}; try { j = JSON.parse(raw); } catch {}
+    if (!r.ok) { log(`${EAR_FILE}: ${r.status} ${raw.replace(/\s+/g, ' ').slice(0, 300)}`); return { heard: '', wrong: `${r.status} ${((j.error || {}).message || '').slice(0, 80)}` }; }
+    const said = [], texts = []; (function look(o) { if (!o || typeof o !== 'object') return; if (o.type === 'word_info') said.push([o.speaker || o.speaker_label || '?', o.text || o.word || '']); else if (o.type === 'text' && typeof o.text === 'string') texts.push(o.text); for (const k in o) look(o[k]); })(j.steps || j.outputs || j);
+    let heard = j.output_text || texts.join(' ') || said.map(x => x[1]).join(' '), by = ''; if (!heard) log(`${EAR_FILE}: no text in ${raw.replace(/\s+/g, ' ').slice(0, 400)}`);
+    for (const [i, [s, w]] of said.entries()) by += i && said[i - 1][0] === s ? ` ${w}` : ` [${s}] ${w}`;
+    return { heard, by: by.trim(), wrong: '', took: (now() - t) / 1000 };
+  } catch (e) { return { heard: '', wrong: `not reachable (${e.message})` }; }
+}
+// The share of these sentences that turns up somewhere in the text, whatever else is in it.
+function caught(sentences, heard) {
+  const b = words(heard); let hit = 0, all = 0;
+  for (const s of sentences) {
+    const a = words(s), n = b.length, near = (x, y) => x === y || x.slice(0, 4) === y.slice(0, 4) && Math.abs(x.length - y.length) < 3; let best = [0, 0], row = Array.from({ length: n + 1 }, () => [0, 0]); all += a.length;      // [score, words that fit]
+    for (const w of a) { const next = [[0, 0]]; for (let j = 1; j <= n; j++) { const ok = near(w, b[j - 1]), c = [[0, 0], [row[j - 1][0] + (ok ? 2 : -1), row[j - 1][1] + ok], [row[j][0] - 1, row[j][1]], [next[j - 1][0] - 1, next[j - 1][1]]].reduce((x, y) => y[0] > x[0] ? y : x); next.push(c); if (c[0] > best[0]) best = c; } row = next; }
+    hit += best[1] > 1 ? best[1] : 0;
+  }
+  return all ? 100 * hit / all : 0;
+}
+
+const SPEAKERS = { de1: ['de', 'German', 'de-DE', 'fast'], hr: ['hr', 'Croatian', 'hr-HR', 'hr2'] }, PLACES = { quiet: 'Quiet', loud: 'Loud', very: 'Very loud', two: 'Two talks' }, ABOVE = { loud: 8, very: 2, two: 6 };      // how many dB the voice is above the noise, or above the second conversation
+const WHO = { today: 'Today', next: 'New listener' };
 async function noiseTest() {
   if (testing) { halt = true; return; }
   if (phase !== 'idle' || !cfg.key) return;
-  const jobs = [['loud', 'told'], ['loud', 'any'], ['very', 'told'], ['very', 'any'], ['quiet', 'any'], ['two', 'told'], ['very', 'firm'], ['very', 'codes']].flatMap(([place, how]) => Object.keys(SPEAKERS).map(l => ({ l, place, how, tries: 0 })));
-  const c = testCard($('noisy'), 'noise test', 185), { el, state, table, note } = c, score = {}; let wrong = '', got = 0;
+  const jobs = [['very', 'today'], ['very', 'next'], ['loud', 'today'], ['loud', 'next'], ['two', 'today'], ['two', 'next'], ['quiet', 'today'], ['quiet', 'next'], ['very', 'file'], ['two', 'file'], ['quiet', 'wrong'], ['loud', 'free']].flatMap(([place, how]) => Object.keys(SPEAKERS).map(l => ({ l, place, how, tries: 0 })));
+  const c = testCard($('noisy'), 'noise test', 225), { el, state, table, note } = c, score = {}, others = {}; let wrong = '', got = 0;
   const show = () => {
     table.textContent = ''; const head = el('tr', '', table); el('th', '', head); for (const p in PLACES) el('th', PLACES[p], head);
-    for (const l in SPEAKERS) for (const how of ['any', 'told']) { const row = el('tr', '', table), name = el('td', SPEAKERS[l][1], row); el('small', how === 'any' ? 'Any language' : 'Chosen at the top', name); for (const p in PLACES) { const x = score[l + p + how]; el('td', p === 'quiet' && how === 'told' ? '' : x === undefined ? '…' : x < 0 ? '–' : `${x.toFixed(0)} %`, row); } }
+    for (const l in SPEAKERS) for (const how in WHO) { const row = el('tr', '', table), name = el('td', SPEAKERS[l][1], row); el('small', WHO[how], name); for (const p in PLACES) { const x = score[l + p + how]; el('td', x === undefined ? '…' : x < 0 ? '–' : `${x.toFixed(0)} %`, row); } }
   };
   try {
-    const texts = await (await fetch(`check/texts.json?v=${VERSION}`)).json(), clips = {}, noise = {}; for (const l of ['de1', 'hr', 'fast', 'ko', 'mix']) clips[l] = Float32Array.from(await recording(l), v => v / 32768);
-    for (const l in SPEAKERS) { noise[l] = crowd(clips[l].length, Object.keys(clips).filter(k => k !== l).map(k => clips[k])); await sleep(30); }
+    const texts = await (await fetch(`check/texts.json?v=${VERSION}`)).json(), clips = {}, noise = {}; for (const l of ['de1', 'hr', 'fast', 'ko', 'mix', 'hr2']) clips[l] = Float32Array.from(await recording(l), v => v / 32768);
+    for (const l in SPEAKERS) { noise[l] = crowd(clips[l].length, ['de1', 'hr', 'fast', 'ko', 'mix'].filter(k => k !== l).map(k => clips[k])); await sleep(30); }
     const mix = (l, place) => {
-      const x = clips[l], n = x.length, bus = 10 ** (-31 / 20), one = bus / power(x), voice = one * 10 ** ((ABOVE[place] || 8) / 20), z = noise[l];
-      return Int16Array.from(x, (v, i) => clamp(v * voice + (place === 'quiet' ? 0 : place === 'two' ? x[(i + (n >> 1)) % n] * one : z[i] * bus), -1, 1) * 32767);        // two: other sentences in the same language, from twice the distance
+      const x = clips[l], bus = 10 ** (-31 / 20), voice = bus * 10 ** ((ABOVE[place] || 8) / 20) / power(x), z = place === 'two' ? clips[SPEAKERS[l][3]] : noise[l], k = place === 'quiet' ? 0 : place === 'two' ? bus / power(z) : bus;
+      return Int16Array.from(x, (v, i) => clamp(v * voice + (z[i] || 0) * k, -1, 1) * 32767);
     };
     show(); state.textContent = 'Listening…'; const all = jobs.length;
+    const run = ({ l, place, how }) => {
+      const [code, , region] = SPEAKERS[l], pcm = mix(l, place), tell = how === 'wrong' ? (code === 'de' ? 'hr' : 'de') : code;
+      return how === 'next' ? hearAlong(pcm, [region]) : how === 'free' ? hearAlong(pcm, []) : how === 'file' ? hearFile(pcm, [region], place === 'two') : listen(pcm, [{ ...PLAIN[0], tell }]);
+    };
     const work = async () => {
       for (let j; !halt && (j = jobs.shift());) {
-        const { l, place, how } = j, [code, name, region] = SPEAKERS[l], g = await listen(mix(l, place), HOW[how](code, region, name)); if (halt) return;
+        const { l, place, how } = j, name = SPEAKERS[l][1], g = await run(j); if (halt) return;
         if (g.wrong === 'asleep') { log('test: the app was in the background, starting again'); jobs.unshift(j); c.all += 12; while (document.hidden && !halt) await sleep(300); keepAwake(true); continue; }
-        if ([WHY.key, WHY.region].includes(g.wrong)) { wrong = g.wrong; jobs.length = 0; return; }                                                  // no use trying the others
-        if ((g.wrong || !g.english) && !j.tries++) { c.all += 12; jobs.push(j); await sleep(1500); continue; }                                    // once more, a connection can be deaf from the start
-        const T = texts[l], r = compare(T.text, g.heard, l), key = l + place + how; score[key] = g.wrong ? -1 : r.heard; if (g.wrong) wrong = g.wrong; got++; state.textContent = `Listening… ${got} of ${all}`; show();
-        log(`noise ${name}, ${(PLACES[place] || 'second conversation').toLowerCase()}, ${how}: ${g.wrong || `heard ${r.heard.toFixed(0)} %, first words ${r.starts} of ${T.text.length}, translation ${chrf(g.english, T.ref.join(' ')).toFixed(0)}, first English after ${(g.first - T.starts[0]).toFixed(1)} s${g.step ? ', but these settings were refused' : ''}`}${g.wrong ? '' : `\n   heard: ${g.heard.trim() || '-'}\n   English: ${g.english.trim() || '-'}`}`);
+        if (g.wrong && [WHY.key, WHY.region].includes(g.wrong)) { wrong = g.wrong; jobs.length = 0; return; }                                     // no use trying the others
+        if ((g.wrong || !g.heard) && !j.tries++) { c.all += 12; jobs.push(j); await sleep(1500); continue; }                                         // once more, a connection can be deaf from the start
+        const T = texts[l], heard = latin(g.heard), r = compare(T.text, heard, l), key = l + place + how, two = place === 'two'; score[key] = g.wrong ? -1 : two ? caught(T.text, heard) : r.heard; if (two && !g.wrong) others[l + how] = caught(texts[SPEAKERS[l][3]].text, heard);
+        if (g.wrong) wrong = g.wrong; got++; state.textContent = `Listening… ${got} of ${all}`; show();
+        log(`noise ${name}, ${PLACES[place].toLowerCase()}, ${how}: ${g.wrong || `${two ? `the near one ${score[key].toFixed(0)} %, the other one ${others[l + how].toFixed(0)} %` : `heard ${r.heard.toFixed(0)} %, first words ${r.starts} of ${T.text.length}`}${g.english ? `, translation ${chrf(g.english, T.ref.join(' ')).toFixed(0)}` : ''}, first after ${g.took ? `${g.took.toFixed(1)} s for all` : `${(g.first - T.starts[0]).toFixed(1)} s`}${g.langs && g.langs.length ? `, languages ${g.langs.join(' ')}` : ''}`}${g.wrong ? '' : `\n   heard: ${g.by || g.heard.trim()}${g.english ? `\n   English: ${g.english.trim()}` : ''}`}`);
       }
     };
     await Promise.all([0, 1, 2, 3].map(k => sleep(k * 400).then(work)));
   } catch (e) { wrong = e.message; log(`test stopped: ${e.message}`); }
-  const best = Object.keys(SPEAKERS).map(l => [SPEAKERS[l][1], score[l + 'loudtold']]).filter(x => x[1] >= 0), any = Object.values(score).some(x => x >= 0);
-  state.textContent = halt ? 'Stopped' : !any ? 'The test stopped' : best.length ? `In a loud place: ${best.map(([n, x]) => `${n} ${x.toFixed(0)} %`).join(', ')}` : 'Done'; if (!any) table.textContent = '';
-  const two = Object.keys(SPEAKERS).filter(l => score[l + 'twotold'] >= 0).map(l => `${SPEAKERS[l][1]} ${score[l + 'twotold'].toFixed(0)} %`);
-  note.textContent = !any ? wrong : 'Share of words heard right. Loud: the voice is clearly stronger than the crowd around it. Very loud: both are nearly equal, as from twice the distance.' + (two.length ? ` With a second conversation twice as far away: ${two.join(', ')}.` : ''); c.end(any);
+  const mean = (place, how) => { const x = Object.keys(SPEAKERS).map(l => score[l + place + how]).filter(v => v >= 0); return x.length ? x.reduce((a, b) => a + b, 0) / x.length : -1; }, any = Object.values(score).some(x => x >= 0), a = mean('very', 'today'), b = mean('very', 'next');
+  state.textContent = halt ? 'Stopped' : !any ? 'The test stopped' : a >= 0 && b >= 0 ? `Very loud: ${a.toFixed(0)} % today, ${b.toFixed(0)} % with the new listener` : 'Done'; if (!any) table.textContent = '';
+  const far = Object.keys(others).filter(k => k.endsWith('today') || k.endsWith('next')), other = how => { const x = far.filter(k => k.endsWith(how)).map(k => others[k]); return x.length ? `${(x.reduce((p, q) => p + q, 0) / x.length).toFixed(0)} %` : ''; };
+  note.textContent = !any ? wrong : `Share of words heard right, with the language chosen. Loud: the voice is clearly stronger than a crowded bus. Very loud: both are nearly equal.${far.length ? ` Two talks: a second conversation, twice as far away. Of that one it wrote down ${[other('today') && `${other('today')} today`, other('next') && `${other('next')} with the new listener`].filter(Boolean).join(' and ')}.` : ''}`; c.end(any);
 }
 $('noisy').onclick = noiseTest;
 

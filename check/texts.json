@@ -161,5 +161,32 @@
    "This is an important way to distinguish between some verbs and objects.",
    "It also attacked anything that entered the water; even a giant dinosaur such as T. rex would be no match for it."
   ]
+ },
+ "hr2": {
+  "seconds": 32.0,
+  "starts": [
+   0.4,
+   9.18,
+   15.8,
+   25.54
+  ],
+  "ends": [
+   8.13,
+   14.75,
+   24.49,
+   31.08
+  ],
+  "text": [
+   "To će igračima omogućiti da kontroliraju radnje i kretanje u videoigrama pomicanjem uređaja po zraku.",
+   "Dok je radio u bolnici, Liggins je u slobodno vrijeme počeo istraživati prijevremeni porod.",
+   "Što je manja napetost, to je pozitivnija prisutna životna sila. Svatko ima potencijal za naći apsolutni mir i zadovoljstvo.",
+   "Fotografi su kasnije zauzeli mjesto starije žene koja je morala na toalet. Mendoza je upucan."
+  ],
+  "ref": [
+   "This will allow players to control actions and movements in video games by moving the device through the air.",
+   "While he was working at the hospital Liggins began to investigate premature labor during his spare time.",
+   "The lower the tension, the more positive the life force present. Every person has the potential to find absolute peace and contentment.",
+   "The photographers later took the place of an aged lady as she needed the lavatory. Mendoza was gunned down."
+  ]
  }
 }
